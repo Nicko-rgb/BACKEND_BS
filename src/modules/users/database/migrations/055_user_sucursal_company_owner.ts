@@ -48,7 +48,6 @@ const migration: MigrationFile = {
                 onDelete: 'CASCADE'
             },
             tenant_id: { type: DataTypes.UUID, allowNull: false },
-            is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
             created_by: {
                 type: DataTypes.BIGINT,
                 allowNull: true,
@@ -89,8 +88,8 @@ const migration: MigrationFile = {
 
         // 2.b Las asignaciones existentes a sucursales pasan de user_company a user_sucursal.
         await sequelize.query(`
-            INSERT INTO dsg_bss_user_sucursal (user_id, sucursal_id, tenant_id, is_active, created_by, created_at, updated_at)
-            SELECT uc.user_id, uc.company_id, uc.tenant_id, uc.is_active, uc.created_by, uc.created_at, uc.updated_at
+            INSERT INTO dsg_bss_user_sucursal (user_id, sucursal_id, tenant_id, created_by, created_at, updated_at)
+            SELECT uc.user_id, uc.company_id, uc.tenant_id, uc.created_by, uc.created_at, uc.updated_at
             FROM dsg_bss_user_company uc
             JOIN dsg_bss_company c ON c.company_id = uc.company_id
             WHERE c.parent_company_id IS NOT NULL AND NOT uc.is_owner
@@ -106,7 +105,7 @@ const migration: MigrationFile = {
         //     acceso es explícito, así que se le auto-concede cada sucursal existente
         //     (mismo criterio que el alta de sucursal). Revocarlo luego es manual.
         await sequelize.query(`
-            INSERT INTO dsg_bss_user_sucursal (user_id, sucursal_id, tenant_id, is_active, created_at, updated_at)
+            INSERT INTO dsg_bss_user_sucursal (user_id, sucursal_id, tenant_id, created_at, updated_at)
             SELECT o.owner_user_id, s.company_id, s.tenant_id, true, NOW(), NOW()
             FROM dsg_bss_company s
             JOIN dsg_bss_company o ON o.tenant_id = s.tenant_id AND o.parent_company_id IS NULL AND o.owner_user_id IS NOT NULL
@@ -206,7 +205,7 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_user_company', ['tenant_id'], {
             transaction, unique: true, where: { is_owner: true }, name: 'unique_user_company_tenant_owner'
         });
-        await sequelize.query('ALTER TABLE dsg_bss_user_company ADD CONSTRAINT owner_membership_active CHECK (NOT is_owner OR is_active)', { transaction });
+        await sequelize.query('ALTER TABLE dsg_bss_user_company ADD CONSTRAINT owner_membership_active CHECK (NOT is_owner)', { transaction });
 
         await sequelize.query(`CREATE OR REPLACE FUNCTION validate_company_group(group_tenant uuid) RETURNS void LANGUAGE plpgsql AS $$
             DECLARE primary_id bigint; subscription_key bigint;
@@ -219,7 +218,7 @@ const migration: MigrationFile = {
                 WHERE c.tenant_id = group_tenant AND sc.is_primary;
                 IF (SELECT COUNT(*) FROM dsg_bss_user_company WHERE tenant_id = group_tenant AND is_owner) <> 1
                    OR NOT EXISTS (SELECT 1 FROM dsg_bss_user_company WHERE tenant_id = group_tenant
-                                  AND is_owner AND is_active AND company_id = primary_id) THEN
+                                  AND is_owner AND company_id = primary_id) THEN
                     RAISE EXCEPTION 'El grupo debe tener exactamente un dueño asignado a su empresa primaria';
                 END IF;
             END $$;

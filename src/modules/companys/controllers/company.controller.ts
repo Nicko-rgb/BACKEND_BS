@@ -51,3 +51,10 @@ export const getBranchTree = async (req: Request, res: Response) => {
     const tree = await CompanyContextService.getCompanyContextTree(user, entityPublicId);
     return ApiResponse.ok(res, tree, 'Árbol de empresa obtenido');
 };
+
+// Árbol liviano del tenant (empresas → sucursales: nombre, public_id y status) para selectores de asignación.
+export const getTenantTree = async (req: Request, res: Response) => {
+    const tenantId = String(req.params.tenantId);
+    const tree = await CompanyContextService.getTenantTree(tenantId);
+    return ApiResponse.ok(res, tree, 'Árbol del tenant obtenido');
+};

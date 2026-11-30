@@ -44,7 +44,6 @@ const migration: MigrationFile = {
             },
             is_owner: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
             tenant_id: { type: DataTypes.UUID, allowNull: false },
-            is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
             created_by: {
                 type: DataTypes.BIGINT,
                 allowNull: true,
@@ -63,7 +62,7 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_user_company', ['tenant_id'], {
             transaction, unique: true, where: { is_owner: true }, name: 'unique_user_company_tenant_owner'
         });
-        await sequelize.query('ALTER TABLE dsg_bss_user_company ADD CONSTRAINT owner_membership_active CHECK (NOT is_owner OR is_active)', { transaction });
+        await sequelize.query('ALTER TABLE dsg_bss_user_company ADD CONSTRAINT owner_membership_active CHECK (NOT is_owner)', { transaction });
     },
 
     async down(queryInterface, _sequelize, transaction) {

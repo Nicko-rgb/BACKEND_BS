@@ -86,3 +86,19 @@ export interface CompanyContextTreeOut {
     loadedAt: string;
     userPublicId: string;
 }
+
+/** Nodo liviano de empresa/sucursal para selectores de asignación — sin espacios, moneda ni horarios. */
+export interface AssignableEntityOut {
+    publicId: string;
+    name: string;
+    status: ContextCompanyStatus | null;
+}
+
+/** Árbol liviano del tenant: empresa principal → sus sucursales. */
+export interface CompanyTenantNodeOut extends AssignableEntityOut {
+    branches: AssignableEntityOut[];
+}
+
+export interface CompanyTenantTreeOut {
+    companies: CompanyTenantNodeOut[];
+}

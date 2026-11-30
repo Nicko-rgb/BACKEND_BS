@@ -7,9 +7,12 @@ import { NotFoundError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { ContextCompanyRecord, ContextSpaceRecord } from '../interfaces/companyContext.interface';
 import type {
+    AssignableEntityOut,
     CompanyContextCompanyOut,
     CompanyContextPlanOut,
     CompanyContextTreeOut,
+    CompanyTenantNodeOut,
+    CompanyTenantTreeOut,
 } from '../interfaces/companyContext.interface';
 
 /**
@@ -212,4 +215,33 @@ export const getCompanyContextTree = async (
         loadedAt: new Date().toISOString(),
         userPublicId: String(effectiveUser.user_id ?? ''),
     };
+};
+
+/**
+ * Árbol liviano de un tenant (empresas → sucursales) para selectores de asignación:
+ * solo `publicId`, `name` y `status` — sin espacios, moneda, horarios ni plan.
+ * El alcance por usuario no se evalúa acá: la selección se valida al asignar.
+ */
+export const getTenantTree = async (tenantId: string): Promise<CompanyTenantTreeOut> => {
+    const entities = await CompanyContextRepository.findLightEntitiesByTenantId(tenantId);
+    if (entities.length === 0) throw new NotFoundError('Empresa o sucursal no encontrada.');
+
+    const toNode = (entity: ContextCompanyRecord): AssignableEntityOut => ({
+        publicId: entity.public_id,
+        name: entity.name,
+        status: entity.status ?? null,
+    });
+
+    const companies = new Map<number, CompanyTenantNodeOut>();
+    for (const entity of entities) {
+        if (entity.parent_company_id === null) {
+            companies.set(Number(entity.company_id), { ...toNode(entity), branches: [] });
+        }
+    }
+    for (const entity of entities) {
+        if (entity.parent_company_id === null) continue;
+        companies.get(Number(entity.parent_company_id))?.branches.push(toNode(entity));
+    }
+
+    return { companies: [...companies.values()] };
 };

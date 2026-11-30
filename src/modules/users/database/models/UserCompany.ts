@@ -15,7 +15,6 @@ export class UserCompany extends Model<InferAttributes<UserCompany>, InferCreati
     declare user_id: number;
     declare company_id: number;
     declare tenant_id: string;
-    declare is_active: CreationOptional<boolean>;
     declare created_by: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
@@ -47,12 +46,6 @@ UserCompany.init({
         type: DataTypes.UUID,
         allowNull: false,
         comment: 'tenant_id de la empresa raíz, para filtrado rápido por tenant'
-    },
-    is_active: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-        defaultValue: true,
-        comment: 'Indica si la asignación está activa'
     },
     created_by: {
         type: DataTypes.BIGINT,

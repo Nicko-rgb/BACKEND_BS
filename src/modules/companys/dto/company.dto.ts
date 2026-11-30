@@ -53,6 +53,7 @@ export const toCompanyDetailDto = (company: Company) => {
 
     return {
         publicId: company.public_id,
+        tenantId: company.tenant_id,
         name: company.name,
         document: company.document,
         address: company.address,
