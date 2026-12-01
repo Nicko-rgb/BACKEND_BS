@@ -1,28 +1,12 @@
 import type { AuthenticatedUser } from '../types/auth';
 
-// Roles base gestionables desde la app, de mayor a menor privilegio.
+// Roles base gestionables desde la app — clave del `:role` de /users/manage.
 export const MANAGED_ROLES = ['system', 'super_admin', 'administrador', 'empleado', 'cliente'] as const;
 
 export type ManagedRole = (typeof MANAGED_ROLES)[number];
 
-/**
- * Jerarquía de gestión de usuarios: qué rol puede crear/editar un usuario de qué otro rol, y qué
- * permiso exige gestionar cada rol. Independiente del `scope_level` (alcance de datos, ver
- * accessScope.ts) — `cliente` no tiene scope_level pero sí forma parte de esta jerarquía.
- *
- *   - system:        a sí mismo y a cualquier otro rol.
- *   - super_admin:   a sí mismo y a administrador/empleado/cliente.
- *   - administrador: a sí mismo y a empleado/cliente.
- *   - empleado:      a sí mismo y a cliente.
- *   - cliente:       solo a sí mismo.
- */
-const MANAGEABLE_ROLES: Record<ManagedRole, readonly ManagedRole[]> = {
-    system: ['system', 'super_admin', 'administrador', 'empleado', 'cliente'],
-    super_admin: ['super_admin', 'administrador', 'empleado', 'cliente'],
-    administrador: ['administrador', 'empleado', 'cliente'],
-    empleado: ['empleado', 'cliente'],
-    cliente: ['cliente'],
-};
+// Niveles de dsg_bss_role.scope_level (ver system/database/seeders/002_role.ts); cliente es null.
+export const SCOPE_LEVEL = { SYSTEM: 1, SUPER_ADMIN: 2, ADMINISTRADOR: 3, EMPLEADO: 4 } as const;
 
 // Permiso que exige crear/editar un usuario de cada rol.
 const ROLE_MANAGE_PERMISSIONS: Record<ManagedRole, string> = {
@@ -36,13 +20,26 @@ const ROLE_MANAGE_PERMISSIONS: Record<ManagedRole, string> = {
 export const isManagedRole = (value: string): value is ManagedRole =>
     (MANAGED_ROLES as readonly string[]).includes(value);
 
-// ¿Un usuario con rol `actingRole` puede crear/editar un usuario con rol `targetRole`?
-export const canManageRole = (actingRole: string, targetRole: string): boolean =>
-    isManagedRole(actingRole) && isManagedRole(targetRole) && MANAGEABLE_ROLES[actingRole].includes(targetRole);
+// Roles con asignación a empresa/sucursal: super_admin, administrador y empleado.
+export const isAssignableScope = (scope: number | null): boolean =>
+    scope !== null && scope >= SCOPE_LEVEL.SUPER_ADMIN && scope <= SCOPE_LEVEL.EMPLEADO;
 
-// ¿`user` puede asignar `roleKey` (crear o editar un usuario con ese rol)? Exige la jerarquía y el
-// permiso de ese rol — system.full_access cubre el permiso, no la jerarquía.
-export const canAssignRole = (user: Pick<AuthenticatedUser, 'role' | 'permissions'>, roleKey: string): boolean => {
-    if (!isManagedRole(roleKey) || !canManageRole(user.role, roleKey)) return false;
-    return user.permissions.includes('system.full_access') || user.permissions.includes(ROLE_MANAGE_PERMISSIONS[roleKey]);
+// Roles de sucursal — los únicos que cambian de rol entre sí.
+export const isBranchScope = (scope: number | null): boolean =>
+    scope === SCOPE_LEVEL.ADMINISTRADOR || scope === SCOPE_LEVEL.EMPLEADO;
+
+// Se gestiona un rol de igual o menor privilegio (scope_level mayor o igual); cliente, cualquier rol del panel.
+export const canManageScope = (actorScope: number | null, targetScope: number | null): boolean =>
+    actorScope !== null && (targetScope === null || actorScope <= targetScope);
+
+/**
+ * ¿`user` puede crear/editar un usuario con `role`? Exige la jerarquía por scope_level y el
+ * permiso de ese rol — system.full_access cubre el permiso, no la jerarquía.
+ */
+export const canAssignRole = (
+    user: Pick<AuthenticatedUser, 'scope_level' | 'permissions'>,
+    role: { key: string; scope_level: number | null },
+): boolean => {
+    if (!isManagedRole(role.key) || !canManageScope(user.scope_level, role.scope_level)) return false;
+    return user.permissions.includes('system.full_access') || user.permissions.includes(ROLE_MANAGE_PERMISSIONS[role.key]);
 };

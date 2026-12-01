@@ -6,11 +6,16 @@ import ApiResponse from '../../../shared/utils/ApiResponse';
 
 export const loginAdmin = async (req: Request, res: Response) => {
     const result = await AuthService.loginAdmin(req.validatedData);
-    return ApiResponse.ok(res, toLoginAdminDto(result), 'Sesión iniciada exitosamente');
+    return ApiResponse.ok(res, toLoginAdminDto(result), 'Sesión iniciada');
 };
 
-export const passwordRequest = (req: Request, res: Response) => {
-    const result = PasswordResetService.requestReset(req.validatedData.email);
+export const logout = async (req: Request, res: Response) => {
+    await AuthService.logout(req.user!);
+    return ApiResponse.ok(res, null, 'Sesión cerrada');
+};
+
+export const passwordRequest = async (req: Request, res: Response) => {
+    const result = await PasswordResetService.processResetRequest(req.validatedData.email);
     return ApiResponse.ok(res, result, 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña');
 };
 

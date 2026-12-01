@@ -1,7 +1,7 @@
 import type { Company } from '../database/models';
-import type { UserCompany } from '../../users/database/models';
+import type { CompanyTree } from '../interfaces/company.interface';
 import type { Ubigeo } from '../../system/database/models';
-import type { CompanyPlanSummary } from '../../saas/repository/saasSubscription.repository';
+import type { CompanyPlanSummary } from '../../saas/interfaces/plan.interface';
 
 // Arma "Distrito, Provincia, Departamento" a partir de un ubigeo con su cadena de padres ya
 // incluida (parent → parent) — reusado para el de la empresa y el de cada sucursal en la grilla.
@@ -13,74 +13,14 @@ const formatUbigeo = (ubigeo?: Ubigeo): string | null => {
 };
 
 /**
- * Una entrada por usuario con todas las sucursales donde está asignado — en `user_companies`
- * hay una fila por sucursal, así que un mismo usuario puede venir repetido. El nombre sale de
- * `nameByCompanyId`, armado con la empresa y las sucursales ya cargadas.
- */
-const toCompanyUsersDto = (
-    assignments: UserCompany[],
-    nameByCompanyId: Map<number, string>,
-    publicByCompanyId: Map<number, string>,
-) => {
-    const byUserId = new Map<number, {
-        publicId: string;
-        firstName: string | null;
-        lastName: string | null;
-        email: string | null;
-        phone: string | null;
-        role: string;
-        documentType: string | null;
-        documentNumber: string | null;
-        dateBirth: string | null;
-        country: { id: number; name: string; flagUrl: string; phoneCode: string } | null;
-        sucursales: { publicId: string; name: string | null }[];
-    }>();
-
-    assignments.forEach((assignment) => {
-        const user = assignment.user;
-        if (!user) return;
-
-        const userId = Number(user.user_id);
-        if (!byUserId.has(userId)) {
-            const person = user.person ?? null;
-            const country = person?.country ?? null;
-            byUserId.set(userId, {
-                publicId: user.public_id,
-                firstName: user.first_name,
-                lastName: user.last_name,
-                email: user.email,
-                phone: person?.phone ?? null,
-                role: assignment.role,
-                documentType: person?.document_type ?? null,
-                documentNumber: person?.document_number ?? null,
-                dateBirth: person?.date_birth ?? null,
-                country: country ? {
-                    id: Number(country.country_id),
-                    name: country.country,
-                    flagUrl: country.flag_url,
-                    phoneCode: country.phone_code,
-                } : null,
-                sucursales: [],
-            });
-        }
-
-        byUserId.get(userId)!.sucursales.push({
-            publicId: publicByCompanyId.get(Number(assignment.company_id)) ?? String(assignment.company_id),
-            name: nameByCompanyId.get(Number(assignment.company_id)) ?? null,
-        });
-    });
-
-    return [...byUserId.values()];
-};
-
-/**
  * Objeto de respuesta para frontend para el listado de empresas, incluiye datos basicos
  */
 export const toCompanyListDto = (company: Company, plan: CompanyPlanSummary | null = null) => {
-    const owner = company.userAssignments?.[0]?.user ?? null;
+    const owner = company.owner ?? null;
 
     return {
         publicId: company.public_id,
+        tenantId: company.tenant_id,
         name: company.name,
         document: company.document,
         phoneCell: company.phone_cell,
@@ -107,22 +47,14 @@ export const toCompanyListDto = (company: Company, plan: CompanyPlanSummary | nu
 /**
  * Detalle de una empresa (página de "Ver empresa")
  */
-export const toCompanyDetailDto = (company: Company, assignments: UserCompany[] = []) => {
+export const toCompanyDetailDto = (company: Company) => {
     const district = company.ubigeo ?? null;
     const province = district?.parent ?? null;
     const department = province?.parent ?? null;
 
-    const nameByCompanyId = new Map<number, string>([
-        [Number(company.company_id), company.name],
-        ...(company.subsidiaries ?? []).map((s) => [Number(s.company_id), s.name] as [number, string]),
-    ]);
-    const publicByCompanyId = new Map<number, string>([
-        [Number(company.company_id), company.public_id],
-        ...(company.subsidiaries ?? []).map((s) => [Number(s.company_id), s.public_id] as [number, string]),
-    ]);
-
     return {
         publicId: company.public_id,
+        tenantId: company.tenant_id,
         name: company.name,
         document: company.document,
         address: company.address,
@@ -139,14 +71,33 @@ export const toCompanyDetailDto = (company: Company, assignments: UserCompany[] 
             departmentId: department?.ubigeo_id ?? null,
             formatted: formatUbigeo(district)!,
         } : null,
-        subsidiaries: (company.subsidiaries ?? []).map((s) => ({
-            publicId: s.public_id,
-            name: s.name,
-            address: s.address,
-            ubigeo: formatUbigeo(s.ubigeo),
-            status: s.status,
-        })),
-        users: toCompanyUsersDto(assignments, nameByCompanyId, publicByCompanyId),
         createdAt: company.created_at,
     };
 };
+
+// TIME devuelve 'HH:mm:ss'; el contrato expone 'HH:mm'. El cierre a medianoche
+// ('00:00' o '24:00') se normaliza a '24:00', igual que en la config y los horarios.
+const toShortTime = (value: string): string => value.slice(0, 5);
+const normalizeClosingTime = (value: string): string => (toShortTime(value) === '00:00' ? '24:00' : toShortTime(value));
+
+/**
+ * Árbol para los selectores del calendario de reservas — `publicId` y `name`
+ * en los tres niveles (empresa, sucursal y espacio) más la ventana operativa
+ * de la sucursal; nunca ids internos ni tenant.
+ */
+export const toCompanyTreeDto = (tree: CompanyTree) => ({
+    company: {
+        publicId: tree.company.public_id,
+        name: tree.company.name,
+    },
+    branches: tree.branches.map(({ branch, spaces, configuration }) => ({
+        publicId: branch.public_id,
+        name: branch.name,
+        openingTime: configuration ? toShortTime(configuration.opening_time) : null,
+        closingTime: configuration ? normalizeClosingTime(configuration.closing_time) : null,
+        spaces: spaces.map((space) => ({
+            publicId: space.public_id,
+            name: space.name,
+        })),
+    })),
+});

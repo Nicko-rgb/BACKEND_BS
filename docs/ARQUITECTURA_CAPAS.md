@@ -40,8 +40,7 @@ Las capas transversales (interfaces, utils, constants) cuelgan de los costados s
 ```ts
 // companys/routes/space.route.ts
 router.put('/space/:spacePublicId',
-    resolveAuthorization,                 // auth + resuelve rol/permisos/company_ids en caliente
-    verificarPermiso('space.edit'),       // el usuario tiene el permiso
+    resolveAuthorization('space.edit'),   // autentica, resuelve alcance y exige el permiso
     validateDTO(updateSpaceSchema),       // el body cumple el contrato
     updateSpace                           // → controllers/space.controller.ts
 );
@@ -51,8 +50,9 @@ router.put('/space/:spacePublicId',
 **Termina:** en el controller, pasando por todos los middlewares.
 
 **Reglas:**
+
 - Se usa `createRouter()` (no `Router()`): envuelve cada handler en `asyncHandler` y evita que una promesa rechazada cuelgue el request.
-- Los middlewares van **en este orden**: `resolveAuthorization` → `verificarPermiso` → `validateDTO` → handler.
+- Los middlewares van **en este orden**: `resolveAuthorization(...permisos)` → `validateDTO` → handler.
 - El path expone **solo `public_id` (UUID)**, nunca `company_id`/`space_id` internos.
 
 ---
@@ -60,6 +60,7 @@ router.put('/space/:spacePublicId',
 ### `dto/` — Contratos de entrada y salida
 
 **Qué hace:** dos cosas separadas en el mismo archivo o en dos:
+
 - `*.schema.ts` — **schema Joi**: valida y normaliza el body/query en runtime.
 - `*.dto.ts` — **forma de salida**: qué campos exactos se exponen al front.
 
@@ -78,6 +79,7 @@ export const toSpaceDto = (space: Space) => ({
 **Termina:** el DTO, después del service, arma el JSON que sale.
 
 **Reglas:**
+
 - Todo schema tiene **mensajes de error explícitos** por campo (nunca el texto genérico de Joi).
 - `stripUnknown: true` (en `validateDTO`) — los campos no declarados se descartan.
 - Todo DTO expone `publicId` y jamás ids internos ni `tenant_id`.
@@ -103,6 +105,7 @@ export const spaceById = async (req: Request, res: Response) => {
 **Termina:** con la respuesta HTTP.
 
 **Reglas:**
+
 - Una función por endpoint, sin lógica condicional de negocio.
 - Delega el formateo al DTO de salida.
 - Los errores **no se try/catch** — se propagan al `GlobalErrorHandler`.
@@ -131,6 +134,7 @@ export const register = async (sucursalPublicId: string, data: RegisterSpaceInpu
 **Termina:** cuando la entidad está persistida y devuelta.
 
 **Reglas:**
+
 - Lanza **errores semánticos** (`NotFoundError`, `ForbiddenError`, `BadRequestError`…), nunca strings sueltos.
 - **No toca Sequelize.** Va siempre por `Repository`.
 - Declara sus payloads como `interface` en `interfaces/` (ver abajo), no acá.
@@ -154,6 +158,7 @@ export type UpdateSpaceInput = Partial<RegisterSpaceInput>;
 ```
 
 **Reglas:**
+
 - **Una interface por entidad, un archivo por entidad** (`space.interface.ts`, `company.interface.ts`…).
 - Un archivo puede mezclar `interface` y `type` — el nombre describe el **ámbito** (contratos de la entidad), no la keyword.
 - **No importa de `database/models/`, `service/`, `repository/` ni `dto/`.** Es una hoja: solo depende de `shared/types/` y de otras `interfaces/`.
@@ -179,6 +184,7 @@ export const getSpaceIdByPublicId = async (publicId: string): Promise<number | n
 **Termina:** en la base de datos.
 
 **Reglas:**
+
 - **Una función = una query.** Sin lógica de negocio ni validaciones de dominio.
 - Resuelve `public_id → id` cuando hace falta, para que el resto del flujo trabaje con PK indexados.
 - Devuelve entidades del modelo o datos planos, nunca DTOs de salida.
@@ -199,6 +205,7 @@ database/
 ```
 
 **Reglas:**
+
 - Los `ENUM` de la DB son `VARCHAR` cuando el valor se agrega sin migración — el type de TS y el schema Joi son la fuente de verdad de los valores válidos.
 - Las **associaciones** entre modelos se wirean desde el `index.ts` del módulo, no desde el service.
 - Un modelo **consume** los types de `interfaces/`, nunca al revés.
@@ -212,6 +219,7 @@ database/
 **Regla que cumple:** *no duplicar el mismo helper en dos módulos*.
 
 **Reglas:**
+
 - `utils/` → funciones puras o helpers sin estado (`system/utils/permissionUsage.ts`, `saas/utils/planLimits.ts`).
 - `constants/` → valores fijos del dominio (`system/constants/assignablePermissions.ts`, `notificacions/constants/notificationEvents.ts`).
 - Lo que sea **compartido entre módulos** vive en `src/shared/`, no acá.
@@ -222,28 +230,28 @@ database/
 
 Son de **todos** los módulos, no de uno.
 
-| Carpeta | Contenido | Regla |
-|---------|-----------|-------|
-| `shared/middlewares/` | `verificarTokenAuth`, `verificarPermiso`, `validateDTO`, `uploadMiddleware` | Middlewares reutilizables entre módulos |
-| `shared/errors/` | `CustomErrors.ts` — `ValidationError`, `NotFoundError`, `ConflictError`, `UnauthorizedError`, `ForbiddenError`, `BadRequestError` | Los errores del dominio son clases, no strings |
-| `shared/utils/` | `ApiResponse`, `accessScope`, `cacheUtility`, `createRouter`, `paginate`, `ids`, `roleHierarchy`… | Utilidades sin estado, reutilizables |
-| `shared/types/` | `auth.ts`, `pagination.ts`, `express.d.ts` | Tipos compartidos (incluye la ampliación de `Express.Request`) |
-| `shared/dto/` | `pagination.schema.ts` | Schemas Joi reutilizables |
-| `shared/handlers/` | `GlobalErrorHandler` | Traduce errores semánticos a JSON + `asyncHandler` |
+| Carpeta                 | Contenido                                                                                                                                        | Regla                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `shared/middlewares/` | `verificarTokenAuth`, `validateDTO`, `uploadMiddleware`                                                                                    | Middlewares reutilizables entre módulos                          |
+| `shared/errors/`      | `CustomErrors.ts` — `ValidationError`, `NotFoundError`, `ConflictError`, `UnauthorizedError`, `ForbiddenError`, `BadRequestError` | Los errores del dominio son clases, no strings                    |
+| `shared/utils/`       | `ApiResponse`, `accessScope`, `cacheUtility`, `createRouter`, `paginate`, `ids`, `roleHierarchy`…                                 | Utilidades sin estado, reutilizables                              |
+| `shared/types/`       | `auth.ts`, `pagination.ts`, `express.d.ts`                                                                                                 | Tipos compartidos (incluye la ampliación de `Express.Request`) |
+| `shared/dto/`         | `pagination.schema.ts`                                                                                                                         | Schemas Joi reutilizables                                         |
+| `shared/handlers/`    | `GlobalErrorHandler`                                                                                                                           | Traduce errores semánticos a JSON + `asyncHandler`             |
 
 ---
 
 ## Flujo completo de una request
 
 ```
-POST /api/spaces/:sucursalPublicId
+POST /api/v2/spaces/:sucursalPublicId
    │
    ├─ app.ts ──── helmet, cors, compression, rate limit, express.json
    │
    ├─ routes/space.route.ts
-   │    ├─ resolveAuthorization      → verifica el token y resuelve EN CALIENTE
-   │    │                             role / permissions / company_ids / scope_level
-   │    ├─ verificarPermiso(...)     → ¿tiene el permiso? (system.full_access bypasea)
+   │    ├─ resolveAuthorization(...) → verifica token, resuelve autorización vigente
+   │    │                             y exige al menos uno de los permisos indicados
+   │    │                             (system.full_access omite el chequeo de acción)
    │    └─ validateDTO(schema)       → valida el body → req.validatedData
    │
    ├─ controllers/space.controller.ts
@@ -281,7 +289,7 @@ GlobalErrorHandler.handleError
 4. **El service no toca Sequelize.** El repository no tiene reglas de negocio.
 5. **El front nunca ve ids internos de entidades del tenant.** Solo `public_id` (UUID). Excepción: los catálogos de sistema (país, ubigeo, deporte, superficie, pago, rol, permiso) exponen su `id` porque el front los usa como valor de select.
 6. **Los errores son clases semánticas**, no strings.
-7. **El scope lo decide el ROL, el permiso habilita la ACCIÓN.** `scope_level` (en `dsg_bss_role`) define hasta dónde se ve; `verificarPermiso` define qué se puede hacer. Un permiso nunca amplía el alcance de datos.
+7. **El permiso habilita la acción y el alcance limita los datos.** `system` (`scope_level = 1`) es global; el dueño `super_admin` cubre su tenant y los demás cubren la empresa padre de sus asignaciones y sus sucursales. `resolveAuthorization(...permisos)` valida la acción y el service valida la entidad.
 8. **Una query por función de repository.**
 9. **Los mensajes de Joi son explícitos.** Ningún usuario ve el texto genérico de Joi.
 10. **Si un módulo necesita una capa que no existe, se crea la carpeta** — no se saltea la capa ni se mete lógica en otra.
@@ -332,12 +340,11 @@ grep -rnE "\b(Model|sequelize)\.(findAll|findOne|findByPk|create|update|destroy|
 
 ### Verificación manual
 
-- [ ] ¿El orden de middlewares es `resolveAuthorization` → `verificarPermiso` → `validateDTO` → handler?
-- [ ] ¿Toda ruta sensible tiene `verificarPermiso(...)`? (las públicas — webhook de MercadoPago, login — son la excepción)
+- [ ] ¿El orden de middlewares es `resolveAuthorization(...permisos)` → `validateDTO` → handler?
+- [ ] ¿Toda ruta con permiso de acción usa `resolveAuthorization(...permisos)`? Las rutas que solo requieren sesión usan `resolveAuthorization()`; las públicas no lo usan.
 - [ ] ¿El schema Joi tiene mensajes explícitos por campo (nunca el texto genérico de Joi)?
 - [ ] ¿El DTO de salida expone solo `publicId` y campos de negocio?
 - [ ] ¿El service lanza errores semánticos (`NotFoundError`, `ForbiddenError`…) y nunca devuelve HTTP?
 - [ ] ¿El repository hace **una query por función** y sin reglas de negocio?
 - [ ] ¿El modelo tiene su migración en `database/migrations/`?
 - [ ] ¿La interface del módulo exporta los tipos que usan otros módulos? (si nadie los importa, quedan en el modelo)
-

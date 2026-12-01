@@ -1,18 +1,10 @@
 /**
- * Modelo UserCompany - Asignación contextual de usuarios a empresas/sucursales
- *
- * Relación muchos-a-muchos: un usuario puede tener varias filas, una por cada
- * empresa/sucursal a la que fue asignado (único índice es user_id+company_id,
- * no user_id solo). El campo `role` es varchar — no es FK funcional. Los
- * accesos se evalúan por user_permissions; el alcance a empresas lo valida
- * assertCompanyScope (ver shared/utils/accessScope.ts) contra TODOS los
- * company_ids asignados al usuario.
- *
- * Jerarquía:
- *   system        → sin restricción (no requiere registro aquí)
- *   super_admin   → una o varias empresas principales (company con parent_company_id NULL)
- *   administrador → una o varias sucursales
- *   empleado      → una o varias sucursales
+ * Membresía explícita de usuario a una empresa raíz (parent_company_id IS NULL).
+ * Es una de las dos fuentes de verdad del acceso (la otra es `dsg_bss_user_sucursal`):
+ * el alcance efectivo es la unión de las filas activas de ambas tablas, sin herencia
+ * por tenant ni por rol. El dueño del tenant se declara en
+ * `dsg_bss_company.owner_user_id`, no acá; el rol y los permisos efectivos viven en
+ * User/UserPermission.
  */
 import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
 import sequelize from '../../../../config/db';
@@ -22,11 +14,7 @@ export class UserCompany extends Model<InferAttributes<UserCompany>, InferCreati
     declare user_company_id: CreationOptional<number>;
     declare user_id: number;
     declare company_id: number;
-    // Clasificador de rol en este contexto (no FK — no controla accesos, solo display).
-    // Valores: 'super_admin', 'administrador', 'empleado'
-    declare role: string;
     declare tenant_id: string;
-    declare is_active: CreationOptional<boolean>;
     declare created_by: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
@@ -52,23 +40,12 @@ UserCompany.init({
         type: DataTypes.BIGINT,
         allowNull: false,
         references: { model: 'dsg_bss_company', key: 'company_id' },
-        comment: 'Empresa o sucursal a la que pertenece el usuario'
-    },
-    role: {
-        type: DataTypes.STRING(50),
-        allowNull: false,
-        comment: 'Clasificador del rol del usuario en esta empresa/sucursal (solo display)'
+        comment: 'Empresa raíz a la que pertenece el usuario (parent_company_id IS NULL)'
     },
     tenant_id: {
         type: DataTypes.UUID,
         allowNull: false,
         comment: 'tenant_id de la empresa raíz, para filtrado rápido por tenant'
-    },
-    is_active: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-        defaultValue: true,
-        comment: 'Indica si la asignación está activa'
     },
     created_by: {
         type: DataTypes.BIGINT,
@@ -93,16 +70,15 @@ UserCompany.init({
     createdAt: 'created_at',
     updatedAt: 'updated_at',
     indexes: [
-        // Un usuario solo puede tener una asignación por empresa/sucursal ──────────────
+        // Un usuario solo puede tener una asignación por empresa ────────────────────────
         { unique: true, fields: ['user_id', 'company_id'], name: 'unique_user_company' },
         { fields: ['user_id'], name: 'idx_user_company_user' },
         { fields: ['company_id'], name: 'idx_user_company_company' },
         { fields: ['tenant_id'], name: 'idx_user_company_tenant' }
     ],
-    comment: 'Asignación de usuarios a empresas/sucursales con su rol contextual'
+    comment: 'Asignación de usuarios a empresas raíz (acceso explícito por empresa)'
 });
 
-// TODO: wire UserCompany→Company cuando se porte `companys`.
 export function associateUserCompany(models: { User: typeof User }): void {
     UserCompany.belongsTo(models.User, { foreignKey: 'user_id', as: 'user' });
 }

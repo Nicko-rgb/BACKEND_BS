@@ -1,78 +1,94 @@
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import type { CreationAttributes, Transaction } from 'sequelize';
-import { UserCompany } from '../database/models';
+import { UserCompany, UserSucursal } from '../database/models';
+import sequelize from '../../../config/db';
 
-// Crea la asignación usuario-empresa dentro de una transacción — usado por el alta de empresa
-// para dejar al dueño (super_admin) asignado a la empresa recién creada.
+/**
+ * Acceso explícito por entidad. Dos tablas, un mismo concepto:
+ *   - dsg_bss_user_company  → usuario ↔ empresa raíz.
+ *   - dsg_bss_user_sucursal → usuario ↔ sucursal.
+ * Son las dos fuentes de verdad del alcance (sin herencia por rol ni por tenant);
+ * el dueño del tenant se declara en `dsg_bss_company.owner_user_id`, no acá.
+ * Viven en un solo repositorio porque ambas responden a la misma operación:
+ * asignar, revocar y resolver el conjunto de entidades al que llega un usuario.
+ */
+
+// ── Asignaciones ──────────────────────────────────────────────────────────────
+
+// Asigna un usuario a una empresa raíz dentro de una transacción.
 export const create = async (data: CreationAttributes<UserCompany>, transaction: Transaction) => {
     return UserCompany.create(data, { transaction });
 };
 
-// Crea varias asignaciones usuario-empresa/sucursal dentro de una transacción.
-export const bulkCreate = async (rows: CreationAttributes<UserCompany>[], transaction: Transaction) => {
-    return UserCompany.bulkCreate(rows, { transaction });
-};
-
-// company_id de las asignaciones activas de un usuario — usado por authorizationResolver para
-// recalcular company_ids en caliente (antes se calculaba una sola vez, en el login).
-export const findActiveCompanyIdsByUserId = async (userId: number): Promise<number[]> => {
-    const rows = await UserCompany.findAll({
-        where: { user_id: userId, is_active: true },
-        attributes: ['company_id'],
-    });
-
-    return rows.map((row) => Number(row.company_id));
+// Asigna un usuario a una sucursal — usado por el alta de sucursal para el auto-grant del dueño.
+export const createSucursal = async (data: CreationAttributes<UserSucursal>, transaction: Transaction) => {
+    return UserSucursal.create(data, { transaction });
 };
 
 /**
- * Asignaciones activas de una empresa y sus sucursales, con el usuario y su persona —
- * dueño (`super_admin`) incluido: el detalle de empresa lo muestra también en la
- * lista para gestionar sus permisos desde ahí.
+ * Reemplaza las asignaciones (empresas y sucursales) de un usuario. Con `scopeEntityIds` solo toca
+ * las que están dentro de ese alcance — las de fuera quedan intactas.
  */
-export const findActiveByCompanyIds = async (companyIds: number[]) => {
-    if (companyIds.length === 0) return [];
-
-    return UserCompany.findAll({
-        where: {
-            company_id: { [Op.in]: companyIds },
-            is_active: true,
-        },
-        include: [{ association: 'user', include: [{ association: 'person', include: [{ association: 'country' }] }] }],
-        order: [['created_at', 'ASC']],
-    });
+export const replaceAssignments = async (
+    userId: number,
+    rows: { companies: CreationAttributes<UserCompany>[]; sucursales: CreationAttributes<UserSucursal>[] },
+    scopeEntityIds: number[] | undefined,
+    transaction: Transaction,
+) => {
+    const inScope = (column: 'company_id' | 'sucursal_id') => (scopeEntityIds ? { [column]: { [Op.in]: scopeEntityIds } } : {});
+    await Promise.all([
+        UserCompany.destroy({ where: { user_id: userId, ...inScope('company_id') }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId, ...inScope('sucursal_id') }, transaction }),
+    ]);
+    await Promise.all([
+        rows.companies.length > 0 && UserCompany.bulkCreate(rows.companies, { transaction }),
+        rows.sucursales.length > 0 && UserSucursal.bulkCreate(rows.sucursales, { transaction }),
+    ]);
 };
 
-// Usuarios distintos con asignación activa en esas empresas/sucursales — el dueño incluido.
-export const countActiveUsersByCompanyIds = async (companyIds: number[]): Promise<number> => {
-    if (companyIds.length === 0) return 0;
+// ── Lecturas ──────────────────────────────────────────────────────────────────
 
-    return UserCompany.count({
-        where: { company_id: { [Op.in]: companyIds }, is_active: true },
-        distinct: true,
-        col: 'user_id',
-    });
+// Ids de entidad (empresa raíz o sucursal) con asignación activa de un usuario.
+export const findActiveEntityIdsByUserId = async (userId: number, transaction?: Transaction): Promise<number[]> => {
+    const [companies, sucursales] = await Promise.all([
+        UserCompany.findAll({ where: { user_id: userId }, attributes: ['company_id'], transaction }),
+        UserSucursal.findAll({ where: { user_id: userId }, attributes: ['sucursal_id'], transaction }),
+    ]);
+
+    // BIGINT — Sequelize lo devuelve como string, se normaliza a number.
+    return [
+        ...companies.map((row) => Number(row.company_id)),
+        ...sucursales.map((row) => Number(row.sucursal_id)),
+    ];
 };
 
-// Asignaciones activas de un usuario, con su rol contextual.
-export const findActiveByUserId = async (userId: number) => {
-    return UserCompany.findAll({
-        where: { user_id: userId, is_active: true },
-        attributes: ['company_id', 'role'],
-    });
+/**
+ * ¿Tiene el usuario una asignación activa sobre esta entidad? Una sola lectura EXISTS:
+ * `company_id` y `sucursal_id` comparten el PK de `dsg_bss_company`, así que el id se
+ * busca en ambas tablas sin conocer el tipo. Chequeo estricto por entidad — sin herencia.
+ */
+export const hasEntityAssignment = async (userId: number, entityId: number, transaction?: Transaction): Promise<boolean> => {
+    const [row] = await sequelize.query<{ has_access: boolean }>(`
+        SELECT EXISTS(
+            SELECT 1 FROM dsg_bss_user_company  WHERE user_id = :userId AND company_id  = :entityId
+            UNION ALL
+            SELECT 1 FROM dsg_bss_user_sucursal WHERE user_id = :userId AND sucursal_id = :entityId
+        ) AS has_access`, { replacements: { userId, entityId }, type: QueryTypes.SELECT, transaction });
+
+    return row?.has_access === true;
 };
 
-// Borra las asignaciones de un usuario — con `companyIds`, solo las de esas empresas/sucursales.
-export const destroyByUserId = async (userId: number, companyIds: number[] | undefined, transaction: Transaction) => {
-    await UserCompany.destroy({
-        where: {
-            user_id: userId,
-            ...(companyIds ? { company_id: { [Op.in]: companyIds } } : {}),
-        },
-        transaction,
-    });
-};
+// Asignaciones (usuario ↔ entidad) de una empresa y sus sucursales — empresa desde user_company, sucursal desde user_sucursal.
+export const findByEntityIds = async (entityIds: number[]): Promise<{ entityId: number; userId: number }[]> => {
+    if (entityIds.length === 0) return [];
 
-// Actualiza el rol contextual de todas las asignaciones de un usuario.
-export const updateRoleByUserId = async (userId: number, role: string, transaction: Transaction) => {
-    await UserCompany.update({ role }, { where: { user_id: userId }, transaction });
+    const [companies, sucursales] = await Promise.all([
+        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'company_id'] }),
+        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'sucursal_id'] }),
+    ]);
+
+    return [
+        ...companies.map((row) => ({ entityId: Number(row.company_id), userId: Number(row.user_id) })),
+        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), userId: Number(row.user_id) })),
+    ];
 };

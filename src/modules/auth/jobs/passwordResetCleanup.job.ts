@@ -1,7 +1,8 @@
 import cron from 'node-cron';
 import logger from '../../../config/logger';
 import * as PasswordResetTokenRepository from '../repository/passwordResetToken.repository';
-import { toErrorMessage } from '../../../shared/utils/errorUtils';
+import * as AuthSessionRepository from '../repository/authSession.repository';
+import { toErrorMessage } from '../../../shared/errors/errorUtils';
 
 // Limpieza diaria de madrugada (tráfico mínimo). Acepta expresión de 5 campos;
 // se puede pisar con env sin tocar código.
@@ -27,6 +28,7 @@ export const startPasswordResetCleanup = () => {
         running = true;
         try {
             const deleted = await PasswordResetTokenRepository.purgeExpired();
+            await AuthSessionRepository.purgeExpired();
             if (deleted > 0) logger.info(`[PasswordResetCleanup] ${deleted} token(s) vencidos purgados`);
         } catch (error: unknown) {
             logger.error('[PasswordResetCleanup] Purga falló', { error: toErrorMessage(error) });

@@ -24,6 +24,8 @@ import * as Sentry from '@sentry/node';
 interface AppError {
     message: string;
     name?: string;
+    /** Código explícito del error (ej. PERMISSION_DENIED / ENTITY_SCOPE_DENIED) — gana sobre `name`. */
+    code?: string;
     stack?: string;
     statusCode?: number;
     isJoi?: boolean;
@@ -64,6 +66,9 @@ class GlobalErrorHandler {
      * Maneja errores de manera centralizada
      */
     static handleError(error: AppError, req: Request, res: Response, _next: NextFunction) {
+        if (error.parent?.code === '23P01') {
+            return ApiResponse.error(req, res, 'SCHEDULE_CONFLICT', 'El horario se cruza con otro bloque existente.', null, 409);
+        }
         const statusCode = error.statusCode || 500;
 
         // Log estructurado del error con contexto del request
@@ -160,7 +165,7 @@ class GlobalErrorHandler {
 
         // Errores personalizados con statusCode
         if (error.statusCode) {
-            const code = error.name || 'CUSTOM_ERROR';
+            const code = error.code || error.name || 'CUSTOM_ERROR';
             return ApiResponse.error(req, res, code, error.message, error.details || null, error.statusCode);
         }
 

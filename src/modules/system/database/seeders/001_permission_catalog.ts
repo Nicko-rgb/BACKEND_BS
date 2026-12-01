@@ -1,7 +1,7 @@
 /**
  * Seed: catálogo de permisos (dsg_bss_permissions).
  * TRUNCATE + insert dentro de una transacción — mismo patrón que
- * saas/001_saas_plans.ts. Cubre TODAS las keys usadas hoy en `verificarPermiso(...)`
+ * saas/001_saas_plans.ts. Cubre TODAS las keys usadas hoy en `resolveAuthorization(...)`
  * en las rutas (para que esos endpoints sean protegibles) más las que asigna
  * 003_role_permission.ts a cada rol — el FK de role_permission.permission_key exige
  * que existan acá antes de sembrar esa tabla (por eso el `order` de este seed es
@@ -72,7 +72,8 @@ const PERMISSIONS: PermissionSeed[] = [
     { key: 'user.client_manage', label: 'Gestionar clientes', description: 'Alta y edición de clientes (ej. registrar un cliente para una reserva)', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.manage_all', label: 'Gestiona todos los usuarios del sistema', description: 'Acceso completo al catálogo de usuarios del sistema, sin importar su rol', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.permission_manage', label: 'Gestionar permisos de usuarios', description: 'Ver y reemplazar el set de permisos de usuarios dentro de su alcance', module: 'users', group_name: 'user', app_access: 'admin' },
-    { key: 'user.profile_edit', label: 'Editar perfil', description: 'Editar los datos del propio perfil', module: 'users', group_name: 'user', app_access: 'booking' },
+    { key: 'user.profile_edit', label: 'Editar perfil', description: 'Editar los datos del propio perfil', module: 'users', group_name: 'user', app_access: 'both' },
+    { key: 'user.profile_view', label: 'Ver perfil de usuarios', description: 'Ver los datos de usuarios del sistema', module: 'users', group_name: 'user', app_access: 'both' },
 
     // ── reports / statistics — reportan sobre companys ──
     { key: 'reports.view', label: 'Ver reportes', description: 'Ver reportes de la empresa/sucursal', module: 'companys', group_name: 'reports', app_access: 'admin' },
@@ -88,6 +89,9 @@ const PERMISSIONS: PermissionSeed[] = [
     { key: 'surface_type.manage', label: 'Gestionar tipos de superficie', description: 'Administrar el catálogo de tipos de superficie', module: 'system', group_name: 'system', app_access: 'admin' },
     { key: 'payment_type.manage', label: 'Gestionar tipos de pago', description: 'Administrar el catálogo de tipos de pago', module: 'system', group_name: 'system', app_access: 'admin' },
     { key: 'plan.manage', label: 'Gestionar planes', description: 'Administrar los planes SaaS del sistema', module: 'saas', group_name: 'plan', app_access: 'admin' },
+
+    // ── subscription — suscripción SaaS de la empresa ───────────────────────
+    { key: 'subscription.view', label: 'Ver suscripción', description: 'Ver el plan y el estado de la suscripción de la empresa', module: 'saas', group_name: 'subscription', app_access: 'admin' },
 
 ];
 

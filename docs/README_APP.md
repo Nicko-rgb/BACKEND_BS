@@ -64,7 +64,7 @@ Request → routes/ → dto/ → controllers/ → service/ → repository/ → d
 
 | Carpeta | Contenido |
 |---------|-----------|
-| `shared/middlewares/` | `verificarTokenAuth`, `verificarPermiso`, `validateDTO`, `uploadMiddleware` |
+| `shared/middlewares/` | `verificarTokenAuth`, `validateDTO`, `uploadMiddleware` |
 | `shared/errors/` | `CustomErrors.ts` — `ValidationError`, `NotFoundError`, `ConflictError`, `UnauthorizedError`, `ForbiddenError`, `BadRequestError` |
 | `shared/utils/` | `ApiResponse`, `accessScope`, `cacheUtility`, `createRouter`, `paginate`, `ids`, `roleHierarchy` |
 | `shared/types/` | `auth.ts`, `pagination.ts`, ampliación de `Express.Request` |
@@ -140,19 +140,19 @@ Los permisos efectivos salen de `dsg_bss_user_permissions` (set propio del usuar
 
 `dsg_bss_role_permission` es **solo la plantilla** que se copia al crear un usuario. Editarla no toca usuarios existentes.
 
-### 4.2. El rol define el alcance
+### 4.2. Permisos efectivos dentro del tenant
 
-El `scope_level` del rol (`dsg_bss_role`) define hasta dónde ve el usuario. **Un permiso nunca amplía el alcance de datos.**
+El `scope_level` 1 conserva el alcance global de `system`. El dueño `super_admin` (`is_owner`) cubre todas las empresas del tenant. Administradores y empleados cubren la empresa padre de sus asignaciones activas y sus sucursales; no heredan empresas hermanas. Los permisos efectivos habilitan cada acción. `admin-context` es informativo y no autoriza requests.
 
 | Rol | `scope_level` | Alcance |
 |-----|---------------|---------|
 | `system` | 1 | Toda la plataforma |
-| `super_admin` | 2 | Sus empresas raíz **+ todas sus sucursales** |
-| `administrador` | 3 | Sus sucursales asignadas |
-| `empleado` | 4 | Sus sucursales asignadas |
+| `super_admin` | 2 | Dueño: todo su tenant; otros: empresa asignada y sucursales |
+| `administrador` | 3 | Empresa padre de sus asignaciones y sus sucursales |
+| `empleado` | 4 | Empresa padre de sus asignaciones y sus sucursales |
 | `cliente` | `NULL` | Portal de reservas, sin scope admin |
 
-Un `administrador` puede **escalar en acciones** (su `super_admin` le puede dar `company.edit`, `user.administrator_manage`…) pero sigue viendo **solo sus sucursales** en los listados.
+Un `administrador` con `company.view` puede leer su empresa padre, pero no una hermana del mismo tenant. Sin ese permiso, el alcance no le habilita la acción.
 
 ---
 
@@ -186,18 +186,19 @@ Los tokens de color viven **solo** en `shared/styles/colors.css` y traen su valo
 
 ### 6.1. Login y autorización
 
-1. `POST /api/auth/login` con credenciales.
+1. `POST /api/v2/auth/login` con credenciales.
 2. Se verifican contra `dsg_bss_user` (bcrypt) y se comprueba `is_enabled`.
 3. Se emite el JWT con identidad básica.
+   El JWT incluye `jti` y una sesión persistida en PostgreSQL; logout y recuperación de contraseña permiten revocarla.
 4. En cada request, `resolveAuthorization` resuelve **en caliente** (con caché Redis invalidable, TTL 5 min) `role`, `permissions`, `company_ids` y `scope_level` desde la BD.
-5. `verificarPermiso` valida el permiso de la acción.
+5. El mismo `resolveAuthorization(...permisos)` exige al menos uno de los permisos indicados. Sin argumentos solo autentica y resuelve el alcance.
 6. El service valida el alcance (`assertCompanyScope`) contra `company_ids`.
 
 > Los permisos **no** viajan en el JWT justamente para que un cambio de permiso aplique sin esperar a que el usuario renueve sesión.
 
 ### 6.2. Alta de empresa (wizard de 3 pasos)
 
-`POST /api/companys/register` — payload anidado (`company` + `owner` + `plan`), todo en **una transacción**:
+`POST /api/v2/companys/register` — payload anidado (`company` + `owner` + `plan`), todo en **una transacción**:
 
 ```
 Company (empresa raíz, tenant_id nuevo)
@@ -211,9 +212,9 @@ Después el dueño puede abrir sucursales, espacios y asignar empleados/administ
 ### 6.3. Registro y edición de un espacio
 
 ```
-POST /api/spaces/:sucursalPublicId        → alta (valida scope, catálogos y límite maxSpaces del plan)
-PUT  /api/spaces/space/:spacePublicId      → edición (valida scope sobre la sucursal del espacio)
-GET  /api/spaces/space/:spacePublicId      → detalle
+POST /api/v2/spaces/:sucursalPublicId        → alta (valida scope, catálogos y límite maxSpaces del plan)
+PUT  /api/v2/spaces/space/:spacePublicId      → edición (valida scope sobre la sucursal del espacio)
+GET  /api/v2/spaces/space/:spacePublicId      → detalle
 ```
 
 El scope se valida siempre contra `space.sucursal_id` — el espacio no se puede mover de sucursal.
@@ -258,3 +259,4 @@ El scope se valida siempre contra `space.sucursal_id` — el espacio no se puede
 | [`DIAGRAMA_RELACIONES.md`](./DIAGRAMA_RELACIONES.md) | Relaciones entre entidades de la base |
 | [`DEPLOYE_GUIDE.md`](./DEPLOYE_GUIDE.md) | Guía de despliegue |
 | [`pendiente-integracion-pagos-mercadopago.md`](./pendiente-integracion-pagos-mercadopago.md) | Estado de la integración con MercadoPago |
+| [`correcciones-concurrencia-sesiones.md`](./correcciones-concurrencia-sesiones.md) | Migraciones, bloqueos concurrentes, sesiones revocables y despliegue |

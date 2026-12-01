@@ -6,13 +6,11 @@ import type { PaginationQuery } from '../../../shared/types/pagination';
 
 /**
  * Empresas principales (parent_company_id IS NULL — las sucursales no aparecen acá),
- * paginado, con su dueño (`userAssignments`: primer super_admin activo asignado, vía
- * `Company.hasMany(UserCompany)` — asociación ya wireada en companys/database/models,
- * no hace falta importar `users` acá). Con `search`, filtra por nombre o documento; con
- * `countryId`/`isEnabled`, filtra exacto por país y estado. Con `companyIds`, acota el
- * resultado a esos ids — usado para que un super_admin sin alcance global solo vea sus
- * propias empresas (ver company.service.ts). `distinct: true` evita que el JOIN con
- * userAssignments infle el `count`.
+ * paginado, con su dueño (`owner`: dueño único del tenant, declarado en la empresa
+ * primaria vía `Company.belongsTo(User, as: 'owner')`). Con `search`, filtra por
+ * nombre o documento; con `countryId`/`isEnabled`, filtra exacto por país y estado.
+ * Con `companyIds`, acota el resultado a esos ids. `distinct: true` evita que el
+ * JOIN con userAssignments infle el `count`.
  */
 export const findAllPrincipal = async (pagination: PaginationQuery, search?: string, companyIds?: number[], countryId?: number, isEnabled?: string) => {
     return Company.findAndCountAll({
@@ -30,12 +28,7 @@ export const findAllPrincipal = async (pagination: PaginationQuery, search?: str
         },
         include: [
             { association: 'country' },
-            {
-                association: 'userAssignments',
-                where: { role: 'super_admin', is_active: true },
-                required: false,
-                include: [{ association: 'user', include: [{ association: 'person', include: [{ association: 'country' }] }] }],
-            },
+            { association: 'owner', include: [{ association: 'country' }] },
         ],
         order: [['created_at', 'DESC']],
         distinct: true,
@@ -45,16 +38,17 @@ export const findAllPrincipal = async (pagination: PaginationQuery, search?: str
 
 // Ids de las sucursales (parent_company_id) hijas de las empresas dadas — usado por
 // authorizationResolver para expandir el scope de super_admin en caliente en cada request.
-export const findSucursalIdsByParentIds = async (parentIds: number[]): Promise<number[]> => {
+export const findSucursalIdsByParentIds = async (parentIds: number[], transaction?: Transaction): Promise<number[]> => {
     if (parentIds.length === 0) return [];
 
     const sucursales = await Company.findAll({
         where: { parent_company_id: { [Op.in]: parentIds } },
         attributes: ['company_id'],
+        transaction,
     });
 
-    // company_id es BIGINT — Sequelize lo devuelve como string, ver mismo comentario en
-    // userCompany.repository.ts::findActiveCompanyIdsByUserId.
+    // company_id es BIGINT — Sequelize lo devuelve como string, se normaliza a number
+    // (ver mismo criterio en userCompany.repository.ts).
     return sucursales.map(s => Number(s.company_id));
 };
 
@@ -66,14 +60,50 @@ export const findByDocument = async (document: string) => {
 
 // Cuántas sucursales tiene ya una empresa — usado por sucursal.service.ts::register para
 // validar contra `max_subsidiaries` del plan antes de crear una más (ver saas/service/planLimits.service.ts).
-export const countSucursalesByParentId = async (parentCompanyId: number): Promise<number> => {
-    return Company.count({ where: { parent_company_id: parentCompanyId } });
+export const countSucursalesByParentId = async (parentCompanyId: number, transaction?: Transaction): Promise<number> => {
+    return Company.count({ where: { parent_company_id: parentCompanyId }, transaction });
+};
+
+export const lockById = async (companyId: number, transaction: Transaction) => {
+    return Company.findByPk(companyId, { transaction, lock: transaction.LOCK.UPDATE });
+};
+
+// Solo entidades autorizadas. El padre de una sucursal permite identificar la
+// suscripción de origen, sin ampliar el acceso del usuario a esa empresa.
+export const findRegistrationSources = async (companyIds: number[], transaction: Transaction) => {
+    if (companyIds.length === 0) return [];
+    const attributes = ['company_id', 'public_id', 'tenant_id', 'parent_company_id', 'is_enabled'];
+    return Company.findAll({
+        where: { company_id: { [Op.in]: companyIds } },
+        attributes,
+        include: [{ association: 'parentCompany', attributes }],
+        transaction,
+    });
 };
 
 // Empresa principal por id — solo su id, para quien no necesita el detalle completo.
 export const findRootById = async (companyId: number) => {
     return Company.findOne({ where: { company_id: companyId, parent_company_id: null }, attributes: ['company_id'] });
 };
+
+// Consultas livianas para recursos independientes del detalle de empresa.
+export const findRootIdentityByPublicId = async (publicId: string) => Company.findOne({
+    where: { public_id: publicId, parent_company_id: null },
+    attributes: ['company_id', 'public_id', 'name', 'tenant_id'],
+});
+
+export const findBranchesByParentId = async (companyId: number, allowedIds?: number[]) => Company.findAll({
+    where: { parent_company_id: companyId, ...(allowedIds ? { company_id: { [Op.in]: allowedIds } } : {}) },
+    attributes: ['company_id', 'public_id', 'name', 'address', 'country_id', 'status'],
+    include: [{ association: 'ubigeo', include: [{ association: 'parent', include: [{ association: 'parent' }] }] }],
+    order: [['name', 'ASC'], ['public_id', 'ASC']],
+});
+
+export const findBranchIdentitiesByParentId = async (companyId: number, allowedIds?: number[]) => Company.findAll({
+    where: { parent_company_id: companyId, ...(allowedIds ? { company_id: { [Op.in]: allowedIds } } : {}) },
+    attributes: ['company_id', 'public_id', 'name'],
+    order: [['name', 'ASC'], ['public_id', 'ASC']],
+});
 
 // Crea la empresa (o sucursal) — usado por el alta de empresa (dentro de una transacción, ver
 // company.service.ts::register) y por el alta de sucursal (sin transacción, un solo insert).
@@ -93,21 +123,42 @@ export const findByIdWithOwner = async (companyId: number) => {
     return Company.findByPk(companyId, {
         include: [
             { association: 'country' },
-            {
-                association: 'userAssignments',
-                where: { role: 'super_admin', is_active: true },
-                required: false,
-                include: [{ association: 'user', include: [{ association: 'person', include: [{ association: 'country' }] }] }],
-            },
+            { association: 'owner', include: [{ association: 'country' }] },
         ],
     });
 };
 
 /**
+ * Dueño del tenant — único por grupo, declarado en la empresa primaria
+ * (`dsg_bss_company.owner_user_id`). Con su país y rol, para el listado de usuarios
+ * de la empresa y las notificaciones de alta.
+ */
+export const findOwnerByTenantId = async (tenantId: string, transaction?: Transaction) => {
+    return Company.findOne({
+        where: { tenant_id: tenantId, owner_user_id: { [Op.ne]: null } },
+        include: [{ association: 'owner', include: [{ association: 'roleRef' }, { association: 'country' }] }],
+        transaction,
+    });
+};
+
+// user_id del dueño del tenant — null si el grupo todavía no tiene dueño.
+export const findOwnerUserIdByTenantId = async (tenantId: string, transaction?: Transaction): Promise<number | null> => {
+    const company = await Company.findOne({
+        where: { tenant_id: tenantId, owner_user_id: { [Op.ne]: null } },
+        attributes: ['owner_user_id'],
+        transaction,
+    });
+    return company?.owner_user_id != null ? Number(company.owner_user_id) : null;
+};
+
+// ¿El usuario es dueño de algún tenant? — un dueño por tenant, declarado en la empresa primaria.
+export const isTenantOwner = async (userId: number, transaction?: Transaction): Promise<boolean> => {
+    return (await Company.count({ where: { owner_user_id: userId }, transaction })) > 0;
+};
+
+/**
  * Empresa principal por `public_id` (UUID único por fila, lo único expuesto en URLs —
- * nunca `company_id` ni `tenant_id`). Trae país, dueño, el ubigeo con su cadena de padres
- * completa (distrito → provincia → departamento) y sus sucursales (`subsidiaries`, con su
- * propio `public_id` también — lo que hace falta para la card de la grilla de sucursales).
+ * nunca `company_id` ni `tenant_id`). Trae país y ubigeo, sin usuarios ni sucursales.
  */
 export const findByPublicId = async (publicId: string) => {
     return Company.findOne({
@@ -118,30 +169,14 @@ export const findByPublicId = async (publicId: string) => {
                 association: 'ubigeo',
                 include: [{ association: 'parent', include: [{ association: 'parent' }] }],
             },
-            {
-                association: 'userAssignments',
-                where: { role: 'super_admin', is_active: true },
-                required: false,
-                include: [{ association: 'user', include: [{ association: 'person', include: [{ association: 'country' }] }] }],
-            },
-            {
-                association: 'subsidiaries',
-                attributes: ['company_id', 'public_id', 'name', 'address', 'status'],
-                include: [
-                    {
-                        association: 'ubigeo',
-                        include: [{ association: 'parent', include: [{ association: 'parent' }] }],
-                    },
-                ],
-            },
         ],
     });
 };
 
 /**
  * Sucursal por `public_id` (UUID propio, distinto del de su empresa padre). Trae país,
- * el ubigeo con su cadena de padres completa y la empresa padre (`parentCompany`, solo
- * `public_id` — para armar el breadcrumb "volver a la empresa" sin otra consulta).
+ * el ubigeo con su cadena de padres completa y la empresa padre (`parentCompany`)
+ * para armar el breadcrumb sin otra consulta.
  */
 export const findSucursalByPublicId = async (publicId: string) => {
     return Company.findOne({
@@ -152,34 +187,41 @@ export const findSucursalByPublicId = async (publicId: string) => {
                 association: 'ubigeo',
                 include: [{ association: 'parent', include: [{ association: 'parent' }] }],
             },
-            { association: 'parentCompany', attributes: ['company_id', 'public_id'] },
-            {
-                association: 'spaces',
-                attributes: ['public_id', 'name', 'status_space'],
-                include: [{ association: 'sportType', attributes: ['name'] }],
-            },
+            { association: 'parentCompany', attributes: ['company_id', 'public_id', 'name'] },
         ],
     });
 };
 
 // Sucursales por public_id, con el public_id de su empresa padre.
-export const findSucursalesByPublicIds = async (publicIds: string[]) => {
+// Empresas raíz de un tenant (ids, ascendentes) — para bloquear y resolver el plan del grupo.
+export const findRootIdsByTenantId = async (tenantId: string, transaction?: Transaction): Promise<number[]> => {
+    const roots = await Company.findAll({
+        where: { tenant_id: tenantId, parent_company_id: null },
+        attributes: ['company_id'],
+        order: [['company_id', 'ASC']],
+        transaction,
+    });
+    return roots.map((root) => Number(root.company_id));
+};
+
+// Empresas y sucursales a asignar, por public_id — identificación interna para armar las filas de acceso.
+export const findAssignableByPublicIds = async (publicIds: string[]) => {
     if (publicIds.length === 0) return [];
 
     return Company.findAll({
-        where: { public_id: { [Op.in]: publicIds }, parent_company_id: { [Op.ne]: null } },
-        attributes: ['company_id', 'public_id', 'name', 'tenant_id'],
-        include: [{ association: 'parentCompany', attributes: ['company_id', 'public_id', 'tenant_id'] }],
+        where: { public_id: { [Op.in]: publicIds } },
+        attributes: ['company_id', 'public_id', 'tenant_id', 'parent_company_id'],
     });
 };
 
-// Empresa o sucursal por public_id — solo identificación pública (sin tenant ni id interno).
+// Empresa o sucursal por id — public_id, nombre y si es sucursal (sin tenant).
 export const findPublicByIds = async (ids: number[]) => {
     if (ids.length === 0) return [];
 
     return Company.findAll({
         where: { company_id: { [Op.in]: ids } },
-        attributes: ['company_id', 'public_id', 'name'],
+        attributes: ['company_id', 'public_id', 'name', 'parent_company_id'],
+        order: [['name', 'ASC']],
     });
 };
 
@@ -190,5 +232,18 @@ export const findByIds = async (ids: number[]) => {
     return Company.findAll({
         where: { company_id: { [Op.in]: ids } },
         attributes: ['company_id', 'tenant_id', 'name'],
+    });
+};
+
+/**
+ * Sucursal pedida por `public_id`, con su empresa padre — solo los campos que
+ * necesita el árbol liviano de reservas. `parent_company_id != null` descarta
+ * que un public_id de empresa principal se use como si fuera sucursal.
+ */
+export const findBranchTreeNodeByPublicId = async (publicId: string) => {
+    return Company.findOne({
+        where: { public_id: publicId, parent_company_id: { [Op.ne]: null } },
+        attributes: ['company_id', 'public_id', 'name', 'status', 'parent_company_id'],
+        include: [{ association: 'parentCompany', attributes: ['company_id', 'public_id', 'name'] }],
     });
 };

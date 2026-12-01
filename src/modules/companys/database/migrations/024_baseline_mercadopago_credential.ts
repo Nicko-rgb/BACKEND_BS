@@ -14,9 +14,9 @@ const migration: MigrationFile = {
         order: 24
     },
 
-    async up(queryInterface, sequelize) {
+    async up(queryInterface, sequelize, transaction) {
         const [rows]: any = await sequelize.query(
-            `SELECT to_regclass('public.dsg_bss_mercadopago_credential') IS NOT NULL AS exists`
+            `SELECT to_regclass('public.dsg_bss_mercadopago_credential') IS NOT NULL AS exists`, { transaction }
         );
         if (rows[0].exists) {
             console.log('    ⏭️  dsg_bss_mercadopago_credential ya existe — baseline registrado');
@@ -25,7 +25,7 @@ const migration: MigrationFile = {
 
         await queryInterface.createTable('dsg_bss_mercadopago_credential', {
             credential_id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
-            company_id: {
+            sucursal_id: {
                 type: DataTypes.BIGINT,
                 allowNull: false,
                 references: { model: 'dsg_bss_company', key: 'company_id' },
@@ -34,7 +34,7 @@ const migration: MigrationFile = {
             },
             tenant_id: { type: DataTypes.UUID, allowNull: false },
             access_token_encrypted: { type: DataTypes.TEXT, allowNull: false },
-            public_key: { type: DataTypes.STRING(255), allowNull: true },
+            public_key: { type: DataTypes.TEXT, allowNull: true },
             mp_user_id: { type: DataTypes.STRING(50), allowNull: true },
             refresh_token_encrypted: { type: DataTypes.TEXT, allowNull: true },
             token_expires_at: { type: DataTypes.DATE, allowNull: true },
@@ -61,16 +61,16 @@ const migration: MigrationFile = {
             },
             created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
             updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
-        });
+        }, { transaction });
 
-        await queryInterface.addIndex('dsg_bss_mercadopago_credential', ['company_id'], {
-            name: 'idx_mp_credential_company_unique',
+        await queryInterface.addIndex('dsg_bss_mercadopago_credential', ['sucursal_id'], { transaction,
+            name: 'idx_mp_credential_sucursal_unique',
             unique: true
         });
     },
 
-    async down(queryInterface) {
-        await queryInterface.dropTable('dsg_bss_mercadopago_credential');
+    async down(queryInterface, _sequelize, transaction) {
+        await queryInterface.dropTable('dsg_bss_mercadopago_credential', { transaction });
     }
 };
 

@@ -1,8 +1,9 @@
+
 # Pendiente: reactivar el cobro con MercadoPago en el registro de empresa
 
 ## Estado actual (temporal)
 
-`POST /api/companys/register` (`companys/service/company.service.ts` → `register`) activa la
+`POST /api/v2/companys/register` (`companys/service/company.service.ts` → `register`) activa la
 empresa **de una**, sin comunicarse con MercadoPago:
 
 - `company.is_enabled: 'A'`
@@ -16,13 +17,13 @@ mayormente deshacer los cambios de este hilo, no reconstruir nada.
 
 ## Qué ya existe y funciona (no hay que reescribirlo)
 
-| Pieza | Archivo |
-|---|---|
-| Genera el Preapproval en MercadoPago (link de pago, 7 días de trial) | `saas/service/saasCheckout.service.ts` |
-| Webhook que activa la empresa cuando MercadoPago confirma la autorización | `saas/service/saasWebhook.service.ts`, `saas/controllers/webhook.controller.ts`, `saas/routes/webhook.route.ts` |
-| Validación de firma del webhook (`WebhookSignatureValidator` del SDK) | dentro de `saasWebhook.service.ts` |
-| Email "activa tu empresa" con el link de pago | `notificacions/service/notification.service.ts` + `notificacions/service/emailEvents.config.ts` + `notificacions/templates/email/companyPendingPayment.ts` |
-| Columna `mp_preapproval_id` en la suscripción, para que el webhook la encuentre | modelo `SaaSSubscription` + baseline `028_baseline_saas_subscriptions.ts` |
+| Pieza                                                                              | Archivo                                                                                                                                                          |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Genera el Preapproval en MercadoPago (link de pago, 7 días de trial)              | `saas/service/saasCheckout.service.ts`                                                                                                                         |
+| Webhook que activa la empresa cuando MercadoPago confirma la autorización         | `saas/service/saasWebhook.service.ts`, `saas/controllers/webhook.controller.ts`, `saas/routes/webhook.route.ts`                                            |
+| Validación de firma del webhook (`WebhookSignatureValidator` del SDK)           | dentro de `saasWebhook.service.ts`                                                                                                                             |
+| Email "activa tu empresa" con el link de pago                                      | `notificacions/service/notification.service.ts` + `notificacions/service/emailEvents.config.ts` + `notificacions/templates/email/companyPendingPayment.ts` |
+| Columna `mp_preapproval_id` en la suscripción, para que el webhook la encuentre | modelo `SaaSSubscription` + baseline `028_baseline_saas_subscriptions.ts`                                                                                    |
 
 Probado en sandbox de punta a punta: se generó el Preapproval real vía curl (`collector_id`
 resuelto correctamente al vendedor de prueba de la app), y por API real desde el backend
@@ -50,10 +51,10 @@ resuelto correctamente al vendedor de prueba de la app), y por API real desde el
   formulario — no hace falta `MP_TEST_PAYER_EMAIL`, y de hecho hay que asegurarse de que
   `resolvePayerEmail` (`saasCheckout.service.ts`) nunca lo use ahí (ya está resuelto: solo
   aplica si `NODE_ENV === 'development'`).
-- **`FRONT_ADMIN_BOOKING`**: cambiar de la URL de ngrok/local a la URL real donde esté
-  desplegado el `ADMIN_APP`. Es solo el rebote del navegador después de autorizar — no
+- **`FRONT_ADMIN_BOOKING`**: configurar la URL donde esté desplegado el `ADMIN_APP`.
+  Es solo el rebote del navegador después de autorizar — no
   afecta la activación (eso lo hace el webhook), pero conviene que sea prolijo.
-- **Webhook**: la URL pública real del backend + `/api/saas/webhooks/mercadopago` hay que
+- **Webhook**: la URL pública real del backend + `/api/v2/saas/webhooks/mercadopago` hay que
   cargarla en MercadoPago bajo **"Modo productivo"** (pestaña aparte de "Modo de prueba" en
   Webhooks), con su propia `MP_WEBHOOK_SECRET` — es una clave distinta a la de prueba.
 

@@ -2,6 +2,8 @@
 
 Servidor backend para la aplicación de reservas deportivas con autenticación de usuarios.
 
+API local: `http://localhost:5020/api/v2`. PM2: `backend-app-v2` (`pm2 start ecosystem.config.js --env production`).
+
 ## Configuración Inicial
 
 ### 1. Crear archivo .env
@@ -17,7 +19,7 @@ DB_USER=postgres
 DB_PASSWORD=
 
 # Server Configuration
-PORT=5010
+PORT=5020
 NODE_ENV=development
 
 # JWT Configuration
@@ -52,7 +54,7 @@ npm start
 
 ## Estructura de Carpetas y Arquitectura
 
-El servidor sigue una **arquitectura de capas estricta** para separar responsabilidades y facilitar el mantenimiento. 
+El servidor sigue una **arquitectura de capas estricta** para separar responsabilidades y facilitar el mantenimiento.
 
 ```text
 src/
@@ -147,15 +149,15 @@ npm run db:help              # Muestra esta referencia en consola
 
 ### Reglas de producción
 
-| Comando | Producción |
-|---------|-----------|
-| `migrate` | ✅ Seguro — solo aplica pendientes |
-| `migrate:status` | ✅ Solo lectura |
-| `migrate:create` | ✅ Solo crea archivo local |
-| `seed` / `seed:status` | ✅ Seguros — idempotentes |
-| `db:create` / `db:setup` | ✅ Seguros — idempotentes |
-| `migrate:rollback` | ❌ Bloqueado |
-| `db:reset` | ❌ Bloqueado |
+| Comando                      | Producción                         |
+| ---------------------------- | ----------------------------------- |
+| `migrate`                  | ✅ Seguro — solo aplica pendientes |
+| `migrate:status`           | ✅ Solo lectura                     |
+| `migrate:create`           | ✅ Solo crea archivo local          |
+| `seed` / `seed:status`   | ✅ Seguros — idempotentes          |
+| `db:create` / `db:setup` | ✅ Seguros — idempotentes          |
+| `migrate:rollback`         | ❌ Bloqueado                        |
+| `db:reset`                 | ❌ Bloqueado                        |
 
 > En producción nunca revertir migraciones. Para deshacer un cambio, crear una nueva migración forward.
 

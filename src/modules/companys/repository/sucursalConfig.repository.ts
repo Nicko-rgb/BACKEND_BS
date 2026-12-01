@@ -13,3 +13,11 @@ export const create = async (data: CreationAttributes<Configuration>, transactio
 export const update = async (configuration: Configuration, data: Partial<InferAttributes<Configuration>>, transaction?: Transaction) => {
     return configuration.update(data, { transaction });
 };
+
+// Ventana operativa de las sucursales de un tenant — una sola consulta para el árbol.
+export const findSchedulesByTenantId = async (tenantId: string) => {
+    return Configuration.findAll({
+        where: { tenant_id: tenantId },
+        attributes: ['sucursal_id', 'opening_time', 'closing_time'],
+    });
+};

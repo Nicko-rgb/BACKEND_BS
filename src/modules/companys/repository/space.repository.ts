@@ -1,8 +1,13 @@
-import type { CreationAttributes, InferAttributes } from 'sequelize';
+import { Op } from 'sequelize';
+import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { Space } from '../database/models';
 
-export const create = async (data: CreationAttributes<Space>) => {
-    return Space.create(data);
+export const create = async (data: CreationAttributes<Space>, transaction?: Transaction) => {
+    return Space.create(data, { transaction });
+};
+
+export const lockById = async (spaceId: number, transaction: Transaction) => {
+    return Space.findByPk(spaceId, { transaction, lock: transaction.LOCK.UPDATE });
 };
 
 // Espacios de una sucursal — con su tipo de deporte para las cards.
@@ -35,6 +40,11 @@ export const findById = async (spaceId: number) => {
             { association: 'sportType', attributes: ['name'] },
             { association: 'sportCategory', attributes: ['name'] },
             { association: 'surfaceType', attributes: ['name'] },
+            {
+                association: 'sucursal',
+                attributes: ['public_id', 'name'],
+                include: [{ association: 'parentCompany', attributes: ['public_id', 'name'] }],
+            },
         ],
     });
 };
@@ -44,10 +54,21 @@ export const update = async (space: Space, data: Partial<InferAttributes<Space>>
     return space.update(data);
 };
 
+/** Espacios de un conjunto de sucursales — una sola consulta para armar el árbol liviano de reservas. */
+export const findSpacesBySucursalIds = async (sucursalIds: number[]) => {
+    if (sucursalIds.length === 0) return [];
+
+    return Space.findAll({
+        where: { sucursal_id: { [Op.in]: sucursalIds } },
+        attributes: ['sucursal_id', 'public_id', 'name', 'status_space'],
+        order: [['name', 'ASC'], ['public_id', 'ASC']],
+    });
+};
+
 // Cuántos espacios tiene una sucursal — usado por planLimits para validar
 // maxSpaces del plan antes de registrar uno nuevo.
-export const countBySucursalId = async (sucursalId: number): Promise<number> => {
-    return Space.count({ where: { sucursal_id: sucursalId } });
+export const countBySucursalId = async (sucursalId: number, transaction?: Transaction): Promise<number> => {
+    return Space.count({ where: { sucursal_id: sucursalId }, transaction });
 };
 
 // Cuántos espacios hay en un conjunto de sucursales — para el medidor de uso

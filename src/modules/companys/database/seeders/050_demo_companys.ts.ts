@@ -5,8 +5,8 @@
  * sucursal.service.ts::register:
  *   - Empresa principal en Perú (country_id 6, ubigeo 2078 Callería/Coronel
  *     Portillo/Ucayali), con su propio tenant_id — is_enabled 'A'.
- *   - Dueño (rol super_admin) + Person con DNI peruano, asignado a la empresa.
- *   - Suscripción ACTIVE al plan Start, gateway MANUAL — igual que el alta sin MercadoPago.
+ *   - Dueño (rol super_admin) con DNI peruano, asignado a la empresa.
+ *   - Suscripción ACTIVE al plan Pro, gateway MANUAL — igual que el alta sin MercadoPago.
  *   - Una sucursal (también en Callería) que hereda RUC y tenant_id del padre.
  *   - Un usuario rol administrador asignado a la sucursal.
  *
@@ -38,7 +38,7 @@ import * as CountryRepository from '../../../system/repository/country.repositor
 const PERU_COUNTRY_ID = 6;
 const CALLERIA_UBIGEO_ID = 2078; // Callería, Coronel Portillo, Ucayali (distrito/provincia/departamento)
 
-const OWNER_EMAIL = 'dueño@gmail.com';
+const OWNER_EMAIL = 'dueno@gmail.com';
 const ADMIN_EMAIL = 'admin@gmail.com';
 const DEMO_PASSWORD = '12345678';
 const COMPANY_DOCUMENT = '20123456789';
@@ -59,9 +59,9 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
         throw new Error('Perú (country_id 6) no existe o no está activo — corré countrySeed antes que demoCompanySeed.');
     }
 
-    const startPlan = await SaaSPlan.findOne({ where: { code: 'START', is_active: true } });
-    if (!startPlan) {
-        throw new Error('Plan START no encontrado — corré saasPlansSeed antes que demoCompanySeed.');
+    const proPlan = await SaaSPlan.findOne({ where: { code: 'PRO', is_active: true } });
+    if (!proPlan) {
+        throw new Error('Plan PRO no encontrado — corré saasPlansSeed antes que demoCompanySeed.');
     }
 
     const superAdminRole = await RoleRepository.findByKey('super_admin');
@@ -83,12 +83,8 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             social_id: null,
             social_provider: null,
             role_id: superAdminRole.role_id,
+            tenant_id: tenantId,
             is_enabled: true,
-            user_create: systemUserId,
-        }, transaction);
-
-        await UserRepository.createPerson({
-            user_id: owner.user_id,
             country_id: PERU_COUNTRY_ID,
             date_birth: '2002-01-15',
             gender: null,
@@ -96,12 +92,9 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             document_number: '12345678',
             phone: '999888777',
             ubigeo_id: CALLERIA_UBIGEO_ID,
-            occupation: null,
-            civil_state: null,
-            sports_preferences: null,
-            accept_marketing: false,
             preferences: null,
             default_payment_type_id: null,
+            user_create: systemUserId,
         }, transaction);
 
         // Empresa ─────────────────────────────────────────────────────────────
@@ -123,6 +116,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             longitude: null,
             description: null,
             is_enabled: 'A',
+            owner_user_id: owner.user_id,
             user_create: systemUserId,
             user_update: null,
         }, transaction);
@@ -130,9 +124,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
         await UserCompanyRepository.create({
             user_id: owner.user_id,
             company_id: company.company_id,
-            role: 'super_admin',
             tenant_id: tenantId,
-            is_active: true,
             created_by: systemUserId,
         }, transaction);
 
@@ -144,19 +136,18 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             transaction
         );
 
-        // Suscripción Start ACTIVE (gateway MANUAL, como el alta sin MP) ───────
+        // Suscripción Pro ACTIVE (gateway MANUAL, como el alta sin MP) ───────
         const now = new Date();
         const periodEnd = new Date(now);
         periodEnd.setDate(periodEnd.getDate() + 30);
 
         const subscription = await SaaSSubscriptionRepository.create({
-            plan_id: startPlan.plan_id,
+            plan_id: proPlan.plan_id,
             public_id: idPublicId(),
             status: 'ACTIVE',
+            is_effective: true,
             billing_period: 'monthly',
             gateway: 'MANUAL',
-            stripe_customer_id: null,
-            stripe_subscription_id: null,
             mp_payment_id: null,
             mp_payer_email: null,
             current_period_start: now,
@@ -165,7 +156,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             lead_uuid: null,
         }, transaction);
 
-        await SaaSSubscriptionRepository.linkToCompany(subscription.subscription_id, company.company_id, transaction);
+        await SaaSSubscriptionRepository.linkToCompany(subscription.subscription_id, company.company_id, true, transaction);
 
         // Sucursal (hereda RUC y tenant del padre) ────────────────────────────
         const sucursal = await CompanyRepository.create({
@@ -186,8 +177,17 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             longitude: '-74.549000',
             description: 'Sucursal de demostración',
             is_enabled: null,
+            owner_user_id: null,
             user_create: systemUserId,
             user_update: null,
+        }, transaction);
+
+        // Auto-grant del dueño a la sucursal — igual que sucursal.service.ts::register.
+        await UserCompanyRepository.createSucursal({
+            user_id: owner.user_id,
+            sucursal_id: sucursal.company_id,
+            tenant_id: tenantId,
+            created_by: systemUserId,
         }, transaction);
 
         // Administrador de la sucursal ────────────────────────────────────────
@@ -199,12 +199,8 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             social_id: null,
             social_provider: null,
             role_id: adminRole.role_id,
+            tenant_id: tenantId,
             is_enabled: true,
-            user_create: systemUserId,
-        }, transaction);
-
-        await UserRepository.createPerson({
-            user_id: admin.user_id,
             country_id: PERU_COUNTRY_ID,
             date_birth: '2004-06-20',
             gender: null,
@@ -212,20 +208,15 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             document_number: '87654321',
             phone: '987650002',
             ubigeo_id: CALLERIA_UBIGEO_ID,
-            occupation: null,
-            civil_state: null,
-            sports_preferences: null,
-            accept_marketing: false,
             preferences: null,
             default_payment_type_id: null,
+            user_create: systemUserId,
         }, transaction);
 
-        await UserCompanyRepository.create({
+        await UserCompanyRepository.createSucursal({
             user_id: admin.user_id,
-            company_id: sucursal.company_id,
-            role: 'administrador',
+            sucursal_id: sucursal.company_id,
             tenant_id: tenantId,
-            is_active: true,
             created_by: systemUserId,
         }, transaction);
 

@@ -1,13 +1,15 @@
 import type { Configuration } from '../database/models';
-import type { SucursalStatus } from '../interfaces/sucursalConfig.interface';
 
 /**
  * Configuración de una sucursal para el frontend — solo `public_id` (nunca
- * `config_id`, `sucursal_id` ni `tenant_id`) más los 10 campos editables.
- * `status` es de la sucursal (dsg_bss_company), se incluye para precargar el
- * segmentado del tab Operativo.
+ * `config_id`, `sucursal_id` ni `tenant_id`) más los campos editables.
+ *
+ * El estado de la sucursal NO va acá: vive en dsg_bss_company y se expone en el
+ * detalle de la sucursal (sucursal.dto.ts), no en su configuración.
  */
-export const toSucursalConfigDto = (configuration: Configuration, status: SucursalStatus | null) => {
+export const toSucursalConfigDto = (configuration: Configuration) => {
+    // TIME devuelve 'HH:mm:ss'; el contrato expone 'HH:mm' (igual que toHourDto).
+    // El cierre puede ser '24:00' (fin del día).
     return {
         publicId: configuration.public_id,
         socialFacebook: configuration.social_facebook,
@@ -16,10 +18,9 @@ export const toSucursalConfigDto = (configuration: Configuration, status: Sucurs
         socialYoutube: configuration.social_youtube,
         socialWhatsapp: configuration.social_whatsapp,
         whatsappMessage: configuration.whatsapp_message,
-        openingTime: configuration.opening_time,
-        closingTime: configuration.closing_time,
+        openingTime: configuration.opening_time ? configuration.opening_time.slice(0, 5) : null,
+        closingTime: configuration.closing_time ? configuration.closing_time.slice(0, 5) : null,
         minPrice: configuration.min_price,
         features: configuration.features,
-        status,
     };
 };

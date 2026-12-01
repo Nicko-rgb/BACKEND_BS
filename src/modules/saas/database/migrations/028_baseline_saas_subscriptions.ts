@@ -13,7 +13,7 @@ const migration: MigrationFile = {
         order: 28
     },
 
-    async up(queryInterface) {
+    async up(queryInterface, _sequelize, transaction) {
         await queryInterface.createTable('dsg_bss_saas_subscriptions', {
             subscription_id: {
                 type: DataTypes.BIGINT,
@@ -43,15 +43,11 @@ const migration: MigrationFile = {
                 defaultValue: 'TRIAL',
                 comment: 'TRIAL, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE'
             },
-            stripe_customer_id: {
-                type: DataTypes.STRING(100),
-                allowNull: true,
-                comment: 'ID del cliente en Stripe'
-            },
-            stripe_subscription_id: {
-                type: DataTypes.STRING(100),
-                allowNull: true,
-                comment: 'ID de la suscripción en Stripe Billing'
+            is_effective: {
+                type: DataTypes.BOOLEAN,
+                allowNull: false,
+                defaultValue: false,
+                comment: 'Si la suscripción aún está vigente'
             },
             current_period_start: {
                 type: DataTypes.DATE,
@@ -102,18 +98,17 @@ const migration: MigrationFile = {
                 allowNull: false,
                 defaultValue: DataTypes.NOW
             }
-        });
+        }, { transaction });
 
-        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['stripe_subscription_id']);
-        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['public_id'], { unique: true, name: 'unique_saas_subscription_public_id' });
+        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['public_id'], { transaction, unique: true, name: 'unique_saas_subscription_public_id' });
         // Índice para buscar suscripciones MP por preapproval_id (webhook) ───────────
-        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['mp_preapproval_id'], {
+        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['mp_preapproval_id'], { transaction,
             name: 'idx_saas_sub_mp_preapproval_id'
         });
     },
 
-    async down(queryInterface) {
-        await queryInterface.dropTable('dsg_bss_saas_subscriptions');
+    async down(queryInterface, _sequelize, transaction) {
+        await queryInterface.dropTable('dsg_bss_saas_subscriptions', { transaction });
     }
 };
 

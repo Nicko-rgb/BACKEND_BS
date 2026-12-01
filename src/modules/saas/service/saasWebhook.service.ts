@@ -7,14 +7,8 @@ import * as UserRepository from '../../users/repository/user.repository';
 import { invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
 import { UnauthorizedError } from '../../../shared/errors/CustomErrors';
 import logger from '../../../config/logger';
-import { readErrorProp } from '../../../shared/utils/errorUtils';
-
-export interface WebhookNotification {
-    dataId?: string;
-    type?: string;
-    xSignature?: string;
-    xRequestId?: string;
-}
+import { readErrorProp } from '../../../shared/errors/errorUtils';
+import type { WebhookNotification } from '../interfaces/webhook.interface';
 
 // Cuántos días dura el trial antes del primer cobro automático — mismo valor que se manda
 // en `auto_recurring.free_trial` al crear el Preapproval (ver saasCheckout.service.ts).
@@ -48,7 +42,7 @@ const activateTrialFromPreapproval = async (preapprovalId: string): Promise<void
         return;
     }
 
-    const companyId = subscription.subscriptionCompanies?.[0]?.company_id;
+    const companyId = subscription.subscriptionCompanies?.find((link) => link.is_primary)?.company_id;
     if (!companyId) {
         logger.error(`[MP Webhook] Suscripción ${subscription.subscription_id} sin empresa vinculada`);
         return;
@@ -60,7 +54,7 @@ const activateTrialFromPreapproval = async (preapprovalId: string): Promise<void
         return;
     }
 
-    const owner = company.userAssignments?.[0]?.user;
+    const owner = company.owner;
 
     await sequelize.transaction(async (transaction) => {
         const now = new Date();
@@ -69,6 +63,7 @@ const activateTrialFromPreapproval = async (preapprovalId: string): Promise<void
 
         await SaaSSubscriptionRepository.update(subscription, {
             status: 'TRIAL',
+            is_effective: true,
             current_period_start: now,
             current_period_end: trialEnd,
         }, transaction);
