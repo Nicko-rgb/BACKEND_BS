@@ -140,6 +140,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             social_id: null,
             social_provider: null,
             role_id: superAdminRole!.role_id,
+            tenant_id: tenantId,
             public_id: ownerPublicId,
             is_enabled: true,
             country_id: owner.country_id,
@@ -194,7 +195,6 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             user_id: Number(newUser.user_id),
             company_id: Number(newCompany.company_id),
             tenant_id: tenantId,
-            is_active: true,
             created_by: user.user_id,
         }, transaction);
 

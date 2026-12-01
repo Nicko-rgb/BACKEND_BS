@@ -75,7 +75,6 @@ export const register = async (companyPublicId: string, data: RegisterSucursalIn
                 user_id: ownerUserId,
                 sucursal_id: Number(created.company_id),
                 tenant_id: parent.tenant_id,
-                is_active: true,
                 created_by: user.user_id,
             }, transaction);
         }

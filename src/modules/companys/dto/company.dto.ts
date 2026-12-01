@@ -20,6 +20,7 @@ export const toCompanyListDto = (company: Company, plan: CompanyPlanSummary | nu
 
     return {
         publicId: company.public_id,
+        tenantId: company.tenant_id,
         name: company.name,
         document: company.document,
         phoneCell: company.phone_cell,

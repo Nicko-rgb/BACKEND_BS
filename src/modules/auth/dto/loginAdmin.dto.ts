@@ -1,20 +1,15 @@
 import type { User } from '../../users/database/models';
-import type { CompanyContextTreeOut } from '../../companys/interfaces/companyContext.interface';
 
 interface LoginAdminResult {
     token: string;
     user: User;
+    tenantId: string | null;
     permissions: string[];
     scopeLevel: number | null;
-    context: CompanyContextTreeOut;
 }
 
-// Da forma a la respuesta del login — nunca expone el password hash ni el modelo Sequelize crudo.
-// El usuario se expone por `public_id` (UUID), nunca por `user_id` (BIGINT interno) — mismo criterio
-// que el resto de los DTOs del tenant (ver ARQUITECTURA_CAPAS.md). La PK numérica solo se usa
-// internamente, para resolver permisos y alcance contra la BD.
-// Permisos, alcance y contexto son pistas de UI; los IDs internos quedan en el backend.
-export const toLoginAdminDto = ({ token, user, permissions, scopeLevel, context }: LoginAdminResult) => ({
+// Respuesta del login: usuario por `public_id`, sin password ni PK interna; permisos y alcance son pistas de UI.
+export const toLoginAdminDto = ({ token, user, tenantId, permissions, scopeLevel }: LoginAdminResult) => ({
     token,
     user: {
         publicId: user.public_id,
@@ -22,8 +17,8 @@ export const toLoginAdminDto = ({ token, user, permissions, scopeLevel, context 
         lastName: user.last_name,
         email: user.email,
         role: user.roleRef?.key ?? null,
+        tenantId,
     },
     permissions,
     scopeLevel,
-    context,
 });

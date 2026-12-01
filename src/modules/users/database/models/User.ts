@@ -33,6 +33,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
     // Fuente de verdad para etiqueta/scope/menú (ver authorizationResolver.ts).
     // Los permisos salen de dsg_bss_user_permissions, no del rol.
     declare role_id: number;
+    declare tenant_id: CreationOptional<string | null>;
     declare is_enabled: CreationOptional<boolean>;
 
     // Perfil del usuario — antes vivía en dsg_bss_person (relación 1:1).
@@ -118,6 +119,11 @@ User.init({
         allowNull: false,
         references: { model: 'dsg_bss_role', key: 'role_id' },
         comment: 'Rol del usuario — fuente de verdad para permisos/menú/scope'
+    },
+    tenant_id: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        comment: 'Tenant al que pertenece — null en system y cliente'
     },
     is_enabled: {
         type: DataTypes.BOOLEAN,
@@ -221,6 +227,10 @@ User.init({
         {
             name: 'idx_user_is_enabled',
             fields: ['is_enabled']
+        },
+        {
+            name: 'idx_user_tenant',
+            fields: ['tenant_id']
         },
         {
             unique: true,

@@ -38,6 +38,7 @@ export const resolveAuthorization = (...requiredPerms: string[]) => async (req: 
         req.user.role_id = resolved.roleId;
         req.user.role = resolved.roleKey;
         req.user.scope_level = resolved.scopeLevel;
+        req.user.tenant_id = resolved.tenantId;
         req.user.permissions = resolved.permissions;
 
         // system.full_access omite el chequeo de acción, nunca amplía el alcance de datos.

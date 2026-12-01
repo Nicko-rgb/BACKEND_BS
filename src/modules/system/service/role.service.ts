@@ -31,7 +31,7 @@ export const listAll = async (user: AuthenticatedUser) => {
     const roles = await RoleRepository.findAll();
     if (user.permissions.includes('system.full_access')) return roles;
 
-    return roles.filter((role) => canAssignRole(user, role.key));
+    return roles.filter((role) => canAssignRole(user, role));
 };
 
 export const getById = async (id: number) => {

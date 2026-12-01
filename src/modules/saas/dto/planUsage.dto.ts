@@ -25,6 +25,7 @@ export const toPlanUsageOverviewDto = (
     subscription: SaaSSubscription,
     primaryCompany: Company | null,
     companiesCount: number,
+    users: number,
     companyUsage: CompanyUsageCounts[],
 ) => {
     const plan = subscription.plan!;
@@ -32,12 +33,12 @@ export const toPlanUsageOverviewDto = (
         company: { publicId: company.public_id, name: company.name },
         subscription: toSubscriptionDto(subscription, primaryCompany),
         companies: { used: companiesCount, max: plan.allows_multi_company ? null : 1 },
+        users: toLimitUsage(users, plan.max_users),
         companyUsage: companyUsage.map((item) => ({
             publicId: item.publicId,
             name: item.name,
             isPrimary: item.isPrimary,
             subsidiaries: toLimitUsage(item.branches.length, plan.max_subsidiaries),
-            users: toLimitUsage(item.users, plan.max_users),
             branches: item.branches.map((branch) => ({
                 publicId: branch.publicId,
                 name: branch.name,

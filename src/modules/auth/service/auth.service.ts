@@ -5,7 +5,6 @@ import sequelize from '../../../config/db';
 import * as AuthSessionRepository from '../repository/authSession.repository';
 import * as UserRepository from '../../users/repository/user.repository';
 import { resolveAuthorization } from './authorizationResolver.service';
-import { getCompanyContextTree } from '../../companys/service/companyContext.service';
 import { UnauthorizedError, ForbiddenError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 
@@ -40,8 +39,7 @@ export const loginAdmin = async ({ email, password }: LoginAdminInput) => {
     const userId = Number(user.user_id);
     const roleId = Number(user.role_id);
 
-    const { permissions, scopeLevel } = await resolveAuthorization(userId);
-    const context = await getCompanyContextTree({ scope_level: scopeLevel, user_id: userId });
+    const { permissions, scopeLevel, tenantId } = await resolveAuthorization(userId);
 
     const payload: Pick<AuthenticatedUser, 'user_id' | 'role_id' | 'app'> = {
         user_id: userId,
@@ -68,7 +66,7 @@ export const loginAdmin = async ({ email, password }: LoginAdminInput) => {
         return signedToken;
     });
 
-    return { token, user, permissions, scopeLevel, context };
+    return { token, user, tenantId, permissions, scopeLevel };
 };
 
 export const logout = async (user: AuthenticatedUser): Promise<void> => {

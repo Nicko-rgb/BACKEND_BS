@@ -3,11 +3,11 @@ import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize
 import { SaaSSubscription, SaaSSubscriptionCompany } from '../database/models';
 import type { CompanyPlanSummary } from '../interfaces/plan.interface';
 
-export const findCompanyMemberships = async (companyIds: number[]) => {
-    if (companyIds.length === 0) return [];
+// Membresías (empresa + is_primary) de las empresas de un tenant.
+export const findMembershipsByTenantId = async (tenantId: string) => {
     return SaaSSubscriptionCompany.findAll({
-        where: { company_id: { [Op.in]: companyIds } },
         attributes: ['company_id', 'is_primary'],
+        include: [{ association: 'company', attributes: [], where: { tenant_id: tenantId }, required: true }],
     });
 };
 

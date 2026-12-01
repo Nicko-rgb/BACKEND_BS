@@ -1,5 +1,6 @@
 import type { AuthenticatedUser } from '../types/auth';
 import { ForbiddenError } from '../errors/CustomErrors';
+import { SCOPE_LEVEL } from './roleHierarchy';
 import * as UserCompanyRepository from '../../modules/users/repository/userCompany.repository';
 
 /**
@@ -17,11 +18,12 @@ import * as UserCompanyRepository from '../../modules/users/repository/userCompa
  *
  * - `hasEntityAccess` / `assertEntityAccess` → chequeo puntual (id interno).
  * - `findAccessibleEntityIds` / `isEntityAccessible` → filtrar listas con un solo read.
+ * - `assertTenantAccess` → pertenencia al tenant (`user.tenant_id`).
  */
 
 // scope_level=1 — sin restricción de entidad.
 export const hasFullCompanyAccess = (user: Pick<AuthenticatedUser, 'scope_level'>): boolean => {
-    return user.scope_level === 1;
+    return user.scope_level === SCOPE_LEVEL.SYSTEM;
 };
 
 type ScopeUser = Pick<AuthenticatedUser, 'scope_level' | 'user_id'>;
@@ -57,4 +59,10 @@ export const findAccessibleEntityIds = async (user: ScopeUser): Promise<number[]
 // Chequeo en memoria contra el set ya resuelto (evita otra consulta por ítem).
 export const isEntityAccessible = (accessibleIds: number[] | undefined, entityId: number): boolean => {
     return accessibleIds === undefined || accessibleIds.includes(Number(entityId));
+};
+
+// 403 si el usuario no pertenece al tenant — system entra a cualquiera.
+export const assertTenantAccess = (user: Pick<AuthenticatedUser, 'scope_level' | 'tenant_id'>, tenantId: string): void => {
+    if (hasFullCompanyAccess(user) || user.tenant_id === tenantId) return;
+    throw new ForbiddenError('No tenés acceso a esta empresa.', null, 'ENTITY_SCOPE_DENIED');
 };

@@ -11,6 +11,7 @@ export const toUserDto = (user: User) => {
 
     return {
         publicId: user.public_id,
+        tenantId: user.tenant_id ?? null,
         name: [user.first_name, user.last_name].filter(Boolean).join(' '),
         email: user.email,
         phone: user.phone ?? null,

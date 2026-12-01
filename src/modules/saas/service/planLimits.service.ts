@@ -1,6 +1,6 @@
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
-import * as UserCompanyRepository from '../../users/repository/userCompany.repository';
+import * as UserRepository from '../../users/repository/user.repository';
 import * as SpaceRepository from '../../companys/repository/space.repository';
 import * as PlanUsageRepository from '../repository/planUsage.repository';
 import { isUnlimitedLimit } from '../utils/planLimits';
@@ -61,6 +61,15 @@ export const assertPlanLimit = async (companyId: number, field: PlanLimitField, 
     }
 };
 
+// Cupo de usuarios del plan: cuenta los usuarios que pertenecen al tenant, dueño incluido.
+export const assertTenantUserLimit = async (tenantId: string, transaction: Transaction): Promise<void> => {
+    const rootIds = await CompanyRepository.findRootIdsByTenantId(tenantId, transaction);
+    if (rootIds.length === 0) throw new NotFoundError('Empresa no encontrada');
+    await lockCompanies(rootIds, transaction);
+    const users = await UserRepository.countByTenantId(tenantId, transaction);
+    await assertPlanLimit(rootIds[0], 'maxUsers', users, transaction);
+};
+
 /**
  * Plan de una empresa raíz, su empresa primaria (la titular de la suscripción, puede ser ella misma)
  * y lo que ya consume de cada límite, con los mismos conteos que valida assertPlanLimit.
@@ -77,7 +86,7 @@ export const getPlanUsage = async (companyPublicId: string, user: AuthenticatedU
 
     const primaryCompany = await SaaSSubscriptionRepository.findPrimaryCompany(plan.subscriptionId);
     const sucursalIds = await CompanyRepository.findSucursalIdsByParentIds([companyId]);
-    const users = await UserCompanyRepository.countActiveUsersByCompanyIds([companyId, ...sucursalIds]);
+    const users = await UserRepository.countByTenantId(root.tenant_id);
     const spaces = await SpaceRepository.countBySucursalIds(sucursalIds);
 
     return { plan, primaryCompany, usage: { subsidiaries: sucursalIds.length, users, spaces, invoicesMonthly: 0 } };
@@ -91,20 +100,18 @@ export const getPlanUsageOverview = async (companyPublicId: string, user: Authen
     const subscription = await SaaSSubscriptionRepository.findByCompanyId(Number(company.company_id));
     if (!subscription?.plan) throw new NotFoundError('La empresa no tiene un plan asociado.');
 
-    const [primaryCompany, companies] = await Promise.all([
+    const [primaryCompany, companies, users] = await Promise.all([
         SaaSSubscriptionRepository.findPrimaryCompany(subscription.subscription_id),
         PlanUsageRepository.findCompaniesBySubscriptionId(subscription.subscription_id),
+        UserRepository.countByTenantId(company.tenant_id),
     ]);
     const accessibleIds = await findAccessibleEntityIds(user);
     const visibleCompanies = companies.filter((item) => isEntityAccessible(accessibleIds, Number(item.companyId)));
     const branches = await PlanUsageRepository.findBranchUsageByCompanyIds(visibleCompanies.map((item) => Number(item.companyId)));
-    const companyUsage = await Promise.all(visibleCompanies.map(async (item) => {
-        const companyBranches = branches.filter((branch) => Number(branch.companyId) === Number(item.companyId));
-        const users = await UserCompanyRepository.countActiveUsersByCompanyIds([
-            Number(item.companyId), ...companyBranches.map((branch) => Number(branch.branchId)),
-        ]);
-        return { ...item, users, branches: companyBranches };
+    const companyUsage = visibleCompanies.map((item) => ({
+        ...item,
+        branches: branches.filter((branch) => Number(branch.companyId) === Number(item.companyId)),
     }));
 
-    return { company, subscription, primaryCompany, companiesCount: companies.length, companyUsage };
+    return { company, subscription, primaryCompany, companiesCount: companies.length, users, companyUsage };
 };

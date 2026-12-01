@@ -90,6 +90,9 @@ const PERMISSIONS: PermissionSeed[] = [
     { key: 'payment_type.manage', label: 'Gestionar tipos de pago', description: 'Administrar el catálogo de tipos de pago', module: 'system', group_name: 'system', app_access: 'admin' },
     { key: 'plan.manage', label: 'Gestionar planes', description: 'Administrar los planes SaaS del sistema', module: 'saas', group_name: 'plan', app_access: 'admin' },
 
+    // ── subscription — suscripción SaaS de la empresa ───────────────────────
+    { key: 'subscription.view', label: 'Ver suscripción', description: 'Ver el plan y el estado de la suscripción de la empresa', module: 'saas', group_name: 'subscription', app_access: 'admin' },
+
 ];
 
 const seedFn = async (): Promise<void> => {

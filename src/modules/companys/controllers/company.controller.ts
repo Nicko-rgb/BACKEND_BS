@@ -4,7 +4,6 @@ import * as CompanyContextService from '../service/companyContext.service';
 import { toCompanyListDto, toCompanyDetailDto } from '../dto/company.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 import { toPaginationMeta } from '../../../shared/utils/paginate';
-import type { AuthenticatedUser } from '../../../shared/types/auth';
 
 // Lista las empresas principales, paginado, con su dueño y su plan — el alcance según el rol del caller se resuelve en company.service.ts
 export const list = async (req: Request, res: Response) => {
@@ -42,19 +41,9 @@ export const registerCompany = async (req: Request, res: Response) => {
     return ApiResponse.created(res, toCompanyListDto(company, plan), 'Empresa registrada exitosamente');
 };
 
-// Árbol público empresa → sucursales → espacios, con moneda y ventana operativa.
-// Acepta `public_id` de empresa o de sucursal: resuelve el tenant y devuelve el
-// árbol completo con `access` por nodo. Única fuente de verdad del contexto.
-export const getBranchTree = async (req: Request, res: Response) => {
-    const entityPublicId = String(req.params.entityPublicId);
-    const user = req.user as Pick<AuthenticatedUser, 'scope_level' | 'user_id'> | undefined;
-    const tree = await CompanyContextService.getCompanyContextTree(user, entityPublicId);
-    return ApiResponse.ok(res, tree, 'Árbol de empresa obtenido');
-};
-
-// Árbol liviano del tenant (empresas → sucursales: nombre, public_id y status) para selectores de asignación.
+// Árbol empresa → sucursales → espacios del tenant, con `access` por nodo.
 export const getTenantTree = async (req: Request, res: Response) => {
     const tenantId = String(req.params.tenantId);
-    const tree = await CompanyContextService.getTenantTree(tenantId);
+    const tree = await CompanyContextService.getTenantTree(req.user!, tenantId);
     return ApiResponse.ok(res, tree, 'Árbol del tenant obtenido');
 };

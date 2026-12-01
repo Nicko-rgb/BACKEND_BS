@@ -28,6 +28,7 @@ export interface AuthenticatedUser {
     scope_level: number | null;
     /** Resuelto por resolveAuthorization — vacío hasta que corra ese middleware. */
     permissions: string[];
-    tenant_id?: string;
+    /** Tenant al que pertenece (null en system y cliente). Resuelto. */
+    tenant_id?: string | null;
     app?: 'admin' | 'booking';
 }

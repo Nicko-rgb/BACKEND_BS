@@ -1,4 +1,4 @@
-import { Op, literal } from 'sequelize';
+import { Op } from 'sequelize';
 import type { InferAttributes, CreationAttributes, Transaction } from 'sequelize';
 import { User } from '../database/models';
 import { toSequelizePagination } from '../../../shared/utils/paginate';
@@ -30,33 +30,23 @@ export interface UserFilters {
     search?: string;
     role?: string;
     countryId?: number;
-    companyIds?: number[];
+    tenantId?: string;
 }
 
 /**
- * Todos los usuarios del sistema, paginado, con su país (include `country`).
+ * Usuarios paginados con su país (include `country`); `tenantId` acota a los de un tenant (sin él, todos).
  * `search` busca por nombre o correo; `countryId` filtra exacto. `role` filtra
  * por la key del rol vía el join a `roleRef` (dsg_bss_role) — no contra una
  * columna de texto. `role` va en un `where` sobre el include, por eso
  * `required: true` en ese caso (si no, con `left join` dejaría pasar todos).
  */
 export const findAll = async (pagination: PaginationQuery, filters: UserFilters = {}) => {
-    const { search, role, countryId, companyIds } = filters;
-    // Alcance por entidad: la unión de empresa (user_company) y sucursal (user_sucursal) — la
-    // fila ES la fuente de verdad (ver userCompany.repository.ts). Sin acotar (undefined) = system.
-    const scopeIds = companyIds?.map(Number).join(',');
+    const { search, role, countryId, tenantId } = filters;
 
     return User.findAndCountAll({
         where: {
             ...(countryId ? { country_id: countryId } : {}),
-            ...(companyIds ? {
-                user_id: {
-                    [Op.in]: scopeIds
-                        ? literal(`(SELECT user_id FROM dsg_bss_user_company WHERE is_active AND company_id IN (${scopeIds})
-                                   UNION SELECT user_id FROM dsg_bss_user_sucursal WHERE is_active AND sucursal_id IN (${scopeIds}))`)
-                        : [],
-                },
-            } : {}),
+            ...(tenantId ? { tenant_id: tenantId } : {}),
             ...(search ? {
                 [Op.or]: [
                     { first_name: { [Op.iLike]: `%${search}%` } },
@@ -89,9 +79,23 @@ export const findById = async (id: number) => {
     return User.findByPk(id, { include: [{ association: 'country' }, { association: 'roleRef' }] });
 };
 
+// Usuarios que pertenecen a un tenant — cupo `maxUsers` del plan.
+export const countByTenantId = async (tenantId: string, transaction?: Transaction): Promise<number> => {
+    return User.count({ where: { tenant_id: tenantId }, transaction });
+};
+
+// Usuarios de un tenant con su país y su rol.
+export const findByTenantId = async (tenantId: string) => {
+    return User.findAll({
+        where: { tenant_id: tenantId },
+        include: [{ association: 'country' }, { association: 'roleRef' }],
+        order: [['first_name', 'ASC'], ['last_name', 'ASC']],
+    });
+};
+
 // Rol y estado de un usuario — lo mínimo para resolver su autorización en cada request.
 export const findAuthStateById = async (id: number) => {
-    return User.findByPk(id, { attributes: ['user_id', 'role_id', 'is_enabled'] });
+    return User.findByPk(id, { attributes: ['user_id', 'role_id', 'tenant_id', 'is_enabled'] });
 };
 
 // Cambia la contraseña y registra el momento del cambio.

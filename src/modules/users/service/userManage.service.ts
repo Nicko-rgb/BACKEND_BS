@@ -1,5 +1,4 @@
 import bcrypt from 'bcryptjs';
-import type { Transaction } from 'sequelize';
 import { idPublicId } from '../../../shared/utils/ids';
 import sequelize from '../../../config/db';
 import * as UserRepository from '../repository/user.repository';
@@ -9,113 +8,92 @@ import * as RoleRepository from '../../system/repository/role.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
 import * as PlanLimitsService from '../../saas/service/planLimits.service';
 import { applyProfileChanges, assertCountryAvailable } from './user.service';
-import { canAssignRole, isManagedRole } from '../../../shared/utils/roleHierarchy';
+import { canAssignRole, isAssignableScope, isBranchScope, isManagedRole } from '../../../shared/utils/roleHierarchy';
 import { hasFullCompanyAccess, findAccessibleEntityIds, isEntityAccessible } from '../../../shared/utils/accessScope';
 import { invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../../shared/errors/CustomErrors';
-import type { ManagedRole } from '../../../shared/utils/roleHierarchy';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
+import type { Role } from '../../system/database/models';
 import type { User } from '../database/models';
 import type { ManagedAssignment } from '../dto/userManage.dto';
-import type {
-    ListUsersQuery,
-    CreateManagedUserInput,
-    UpdateManagedUserInput,
-} from '../interfaces/userManage.interface';
+import type { AssignmentInput, ListUsersQuery, CreateManagedUserInput, UpdateManagedUserInput } from '../interfaces/userManage.interface';
 
-// Asignación de un usuario a una entidad: empresa raíz (super_admin) o sucursal
-// (administrador/empleado). `kind` decide en qué tabla vive la fila — user_company
-// o user_sucursal — y `root_company_id` es la empresa raíz del tenant, para el cupo.
+// Asignación a una empresa raíz o a una sucursal.
 interface EntityAssignment {
     entity_id: number;
     kind: 'company' | 'sucursal';
     tenant_id: string;
-    root_company_id: number;
 }
-
-// Roles asignados a sucursales — los únicos entre los que se puede cambiar el rol al editar.
-const SUCURSAL_ROLES: readonly string[] = ['administrador', 'empleado'];
 
 // ── Reglas ──────────────────────────────────────────────────────────────────────────────────
 
-const resolveRole = (value: string): ManagedRole => {
-    if (!isManagedRole(value)) throw new NotFoundError('Recurso no encontrado');
-    return value;
-};
-
-// Sucursales a asignar (por public_id, lo único expuesto) — todas deben existir y estar
-// dentro del alcance del usuario. La asignación guarda el tenant_id raíz (interno).
-const resolveSucursalAssignments = async (user: AuthenticatedUser, publicIds: string[]): Promise<EntityAssignment[]> => {
-    const sucursales = await CompanyRepository.findSucursalesByPublicIds(publicIds);
-    if (sucursales.length !== publicIds.length) {
-        throw new BadRequestError('Alguna de las sucursales seleccionadas no existe.');
-    }
-    const accessibleIds = await findAccessibleEntityIds(user);
-    if (sucursales.some((sucursal) => !isEntityAccessible(accessibleIds, Number(sucursal.company_id)))) {
-        throw new ForbiddenError('No tenés acceso a alguna de las sucursales seleccionadas');
-    }
-
-    return sucursales.map((sucursal) => ({
-        entity_id: Number(sucursal.company_id),
-        kind: 'sucursal',
-        tenant_id: sucursal.parentCompany!.tenant_id,
-        root_company_id: Number(sucursal.parentCompany!.company_id),
-    }));
-};
-
-// Empresa raíz a la que se asigna un usuario (sin otorgarle propiedad) — por public_id.
-const resolveCompanyAssignment = async (user: AuthenticatedUser, publicId: string): Promise<EntityAssignment[]> => {
-    const company = await CompanyRepository.findByPublicId(publicId);
-    if (!company) throw new NotFoundError('Empresa no encontrada');
-    if (!isEntityAccessible(await findAccessibleEntityIds(user), Number(company.company_id))) throw new ForbiddenError('No tenés acceso a esta empresa');
-
-    return [{ entity_id: Number(company.company_id), kind: 'company', tenant_id: company.tenant_id, root_company_id: Number(company.company_id) }];
+const resolveRole = async (key: string): Promise<Role> => {
+    if (!isManagedRole(key)) throw new NotFoundError('Recurso no encontrado');
+    const role = await RoleRepository.findByKey(key);
+    if (!role) throw new ValidationError(`El rol "${key}" no existe`);
+    return role;
 };
 
 /**
- * Cupo de usuarios del plan en cada empresa raíz a la que se suma el usuario: cuenta los usuarios
- * distintos de la empresa y sus sucursales, dueño incluido. Si ya pertenece a esa empresa, no suma.
+ * Empresas y sucursales a asignar (por public_id): deben existir, ser de un mismo tenant — el del
+ * usuario, si ya lo tiene — y estar dentro de `scope` (undefined = sin restricción, system).
  */
-const assertUserLimit = async (assignments: EntityAssignment[], transaction: Transaction, existingUserId?: number) => {
-    await PlanLimitsService.lockCompanies(assignments.map((assignment) => assignment.root_company_id), transaction);
-    const currentCompanyIds = existingUserId ? await UserCompanyRepository.findActiveEntityIdsByUserId(existingUserId, transaction) : [];
+const resolveAssignments = async (input: AssignmentInput, scope: number[] | undefined, tenantId?: string | null): Promise<EntityAssignment[]> => {
+    const companyIds = input.companies ?? [];
+    const sucursalIds = input.sucursales ?? [];
+    const entities = await CompanyRepository.findAssignableByPublicIds([...companyIds, ...sucursalIds]);
+    const byPublicId = new Map(entities.map((entity) => [entity.public_id, entity]));
 
-    for (const rootId of new Set(assignments.map((assignment) => assignment.root_company_id))) {
-        const companyIds = [rootId, ...await CompanyRepository.findSucursalIdsByParentIds([rootId], transaction)];
-        if (companyIds.some((companyId) => currentCompanyIds.includes(companyId))) continue;
+    const pick = (publicIds: string[], kind: EntityAssignment['kind'], message: string): EntityAssignment[] => publicIds.map((publicId) => {
+        const entity = byPublicId.get(publicId);
+        if (!entity || (entity.parent_company_id !== null) !== (kind === 'sucursal')) throw new BadRequestError(message);
+        return { entity_id: Number(entity.company_id), kind, tenant_id: entity.tenant_id };
+    });
 
-        const currentUsers = await UserCompanyRepository.countActiveUsersByCompanyIds(companyIds, transaction);
-        await PlanLimitsService.assertPlanLimit(rootId, 'maxUsers', currentUsers, transaction);
+    const assignments = [
+        ...pick(companyIds, 'company', 'Alguna de las empresas seleccionadas no existe.'),
+        ...pick(sucursalIds, 'sucursal', 'Alguna de las sucursales seleccionadas no existe.'),
+    ];
+    const tenants = new Set([...assignments.map((assignment) => assignment.tenant_id), ...(tenantId ? [tenantId] : [])]);
+    if (tenants.size > 1) throw new BadRequestError('Las empresas y sucursales asignadas deben pertenecer al grupo del usuario.');
+    if (assignments.some((assignment) => !isEntityAccessible(scope, assignment.entity_id))) {
+        throw new ForbiddenError('No tenés acceso a alguna de las empresas o sucursales seleccionadas');
     }
+    return assignments;
 };
 
-// Alcance sobre un usuario existente — por sus asignaciones de empresa/sucursal; un cliente, por
-// las empresas (y sus sucursales) de quien lo registró.
-const assertTargetInScope = async (user: AuthenticatedUser, role: ManagedRole, target: User) => {
+// Filas de user_company / user_sucursal para `userId`.
+const toAssignmentRows = (userId: number, assignments: EntityAssignment[], createdBy: number) => {
+    const row = (assignment: EntityAssignment) => ({ user_id: userId, tenant_id: assignment.tenant_id, created_by: createdBy });
+    return {
+        companies: assignments.filter((a) => a.kind === 'company').map((a) => ({ ...row(a), company_id: a.entity_id })),
+        sucursales: assignments.filter((a) => a.kind === 'sucursal').map((a) => ({ ...row(a), sucursal_id: a.entity_id })),
+    };
+};
+
+// Alcance sobre un usuario existente — de su mismo tenant; un cliente, por las empresas (y sus
+// sucursales) de quien lo registró.
+const assertTargetInScope = async (user: AuthenticatedUser, role: Role, target: User) => {
     if (hasFullCompanyAccess(user)) return;
 
-    let targetCompanyIds: number[] = [];
-    if (role === 'cliente') {
-        if (target.user_create) {
-            const creatorIds = await UserCompanyRepository.findActiveEntityIdsByUserId(Number(target.user_create));
-            const creatorSucursalIds = await CompanyRepository.findSucursalIdsByParentIds(creatorIds);
-            targetCompanyIds = [...creatorIds, ...creatorSucursalIds];
-        }
-    } else {
-        targetCompanyIds = await UserCompanyRepository.findActiveEntityIdsByUserId(Number(target.user_id));
+    if (role.scope_level !== null) {
+        if (!user.tenant_id || target.tenant_id !== user.tenant_id) throw new ForbiddenError('No tenés acceso a este usuario');
+        return;
     }
 
+    const creatorIds = target.user_create ? await UserCompanyRepository.findActiveEntityIdsByUserId(Number(target.user_create)) : [];
+    const creatorSucursalIds = await CompanyRepository.findSucursalIdsByParentIds(creatorIds);
     const accessibleIds = await findAccessibleEntityIds(user);
-    if (!targetCompanyIds.some((companyId) => isEntityAccessible(accessibleIds, companyId))) {
+    if (![...creatorIds, ...creatorSucursalIds].some((companyId) => isEntityAccessible(accessibleIds, companyId))) {
         throw new ForbiddenError('No tenés acceso a este usuario');
     }
 };
 
 // Usuario objetivo de una lectura/edición — su rol actual debe ser el de la ruta, y el usuario
 // autenticado debe poder gestionar ese rol dentro de su alcance. Lookup por public_id.
-const loadTarget = async (user: AuthenticatedUser, role: ManagedRole, publicId: string) => {
+const loadTarget = async (user: AuthenticatedUser, role: Role, publicId: string) => {
     const target = await UserRepository.findByPublicId(publicId);
-    if (!target || target.roleRef?.key !== role) throw new NotFoundError('Usuario no encontrado');
+    if (!target || target.roleRef?.key !== role.key) throw new NotFoundError('Usuario no encontrado');
     if (!canAssignRole(user, role)) throw new ForbiddenError('No tenés permisos para gestionar este usuario');
 
     if (await CompanyRepository.isTenantOwner(Number(target.user_id)) && !hasFullCompanyAccess(user) && user.user_id !== Number(target.user_id)) {
@@ -125,7 +103,7 @@ const loadTarget = async (user: AuthenticatedUser, role: ManagedRole, publicId: 
     return target;
 };
 
-// Asignaciones activas de un usuario visibles para quien consulta, con public_id y nombre.
+// Asignaciones de un usuario visibles para quien consulta — empresa o sucursal, con public_id y nombre.
 const loadAssignments = async (user: AuthenticatedUser, userId: number): Promise<ManagedAssignment[]> => {
     const accessibleIds = await findAccessibleEntityIds(user);
     const entityIds = (await UserCompanyRepository.findActiveEntityIdsByUserId(userId))
@@ -133,41 +111,41 @@ const loadAssignments = async (user: AuthenticatedUser, userId: number): Promise
     if (entityIds.length === 0) return [];
 
     const entities = await CompanyRepository.findPublicByIds(entityIds);
-    return entities.map((entity) => ({ publicId: entity.public_id, name: entity.name }));
+    return entities.map((entity) => ({
+        publicId: entity.public_id,
+        name: entity.name,
+        kind: entity.parent_company_id === null ? 'company' : 'sucursal',
+    }));
 };
 
 // ── Operaciones ─────────────────────────────────────────────────────────────────────────────
 
-// System ve el catálogo global; los demás solo usuarios asignados a entidades de su alcance.
+// System ve el catálogo global; los demás, los usuarios de su tenant.
 export const list = async (query: ListUsersQuery, user: AuthenticatedUser) => {
     const search = query.search?.trim() || undefined;
     const role = query.role?.trim() || undefined;
+    if (!hasFullCompanyAccess(user) && !user.tenant_id) throw new ForbiddenError('No pertenecés a ningún grupo de empresas');
 
     return UserRepository.findAll(query, {
         search, role, countryId: query.countryId,
-        companyIds: await findAccessibleEntityIds(user),
+        tenantId: hasFullCompanyAccess(user) ? undefined : user.tenant_id!,
     });
 };
 
 export const getById = async (roleParam: string, publicId: string, user: AuthenticatedUser) => {
-    const role = resolveRole(roleParam);
+    const role = await resolveRole(roleParam);
     const target = await loadTarget(user, role, publicId);
 
     return { user: target, assignments: await loadAssignments(user, Number(target.user_id)) };
 };
 
 /**
- * Alta de un usuario con el rol de la ruta. Crea User + sus asignaciones (empresa para
- * super_admin, sucursales para administrador/empleado) + su set inicial de permisos copiado de
- * la plantilla del rol (dsg_bss_role_permission), todo en una sola transacción. Después el
- * usuario vive independiente del rol: se ajusta con el picker de permisos por usuario.
+ * Alta de un usuario con el rol de la ruta: User (su tenant sale de las asignaciones o de quien lo
+ * crea, contando contra el cupo del plan) + asignaciones dentro del alcance + permisos de la plantilla del rol.
  */
 export const create = async (roleParam: string, data: CreateManagedUserInput, user: AuthenticatedUser) => {
-    const role = resolveRole(roleParam);
+    const role = await resolveRole(roleParam);
     if (!canAssignRole(user, role)) throw new ForbiddenError('No tenés permisos para registrar este usuario');
-
-    const roleRow = await RoleRepository.findByKey(role);
-    if (!roleRow) throw new ValidationError(`El rol "${role}" no existe`);
 
     const email = data.email?.trim() || null;
     if (email && await UserRepository.findByEmail(email)) {
@@ -176,14 +154,15 @@ export const create = async (roleParam: string, data: CreateManagedUserInput, us
 
     await assertCountryAvailable(data.country_id!);
 
-    let assignments: EntityAssignment[] = [];
-    if (SUCURSAL_ROLES.includes(role)) assignments = await resolveSucursalAssignments(user, data.sucursales ?? []);
-    if (role === 'super_admin') assignments = await resolveCompanyAssignment(user, data.company_public_id!);
+    const assignable = isAssignableScope(role.scope_level);
+    const assignments = assignable ? await resolveAssignments(data, await findAccessibleEntityIds(user), user.tenant_id) : [];
+    const tenantId = assignable ? assignments[0]?.tenant_id ?? user.tenant_id ?? null : null;
+    if (assignable && !tenantId) throw new ValidationError('Asigná al menos una empresa o sucursal para definir a qué grupo pertenece');
 
     const hashedPassword = data.password ? await bcrypt.hash(data.password, 10) : null;
 
     const newUserPublicId = await sequelize.transaction(async (transaction) => {
-        await assertUserLimit(assignments, transaction);
+        if (tenantId) await PlanLimitsService.assertTenantUserLimit(tenantId, transaction);
         const newUser = await UserRepository.create({
             first_name: data.first_name!,
             last_name: data.last_name!,
@@ -191,7 +170,8 @@ export const create = async (roleParam: string, data: CreateManagedUserInput, us
             password: hashedPassword,
             social_id: null,
             social_provider: null,
-            role_id: roleRow.role_id,
+            role_id: role.role_id,
+            tenant_id: tenantId,
             public_id: idPublicId(),
             is_enabled: true,
             country_id: data.country_id!,
@@ -206,94 +186,70 @@ export const create = async (roleParam: string, data: CreateManagedUserInput, us
             user_create: user.user_id,
         }, transaction);
 
-        if (assignments.length > 0) {
-            const companies = assignments.filter((assignment) => assignment.kind === 'company');
-            const sucursales = assignments.filter((assignment) => assignment.kind === 'sucursal');
-            if (companies.length > 0) {
-                await UserCompanyRepository.bulkCreate(companies.map((assignment) => ({
-                    user_id: Number(newUser.user_id),
-                    company_id: assignment.entity_id,
-                    tenant_id: assignment.tenant_id,
-                    is_active: true,
-                    created_by: user.user_id,
-                })), transaction);
-            }
-            if (sucursales.length > 0) {
-                await UserCompanyRepository.bulkCreateSucursales(sucursales.map((assignment) => ({
-                    user_id: Number(newUser.user_id),
-                    sucursal_id: assignment.entity_id,
-                    tenant_id: assignment.tenant_id,
-                    is_active: true,
-                    created_by: user.user_id,
-                })), transaction);
-            }
-        }
-
-        // Set inicial de permisos = plantilla del rol asignado (después se edita por usuario).
-        await UserPermissionRepository.grantRoleDefaults(
-            Number(newUser.user_id),
-            Number(roleRow.role_id),
-            user.user_id,
-            transaction
-        );
+        const newUserId = Number(newUser.user_id);
+        await UserCompanyRepository.replaceAssignments(newUserId, toAssignmentRows(newUserId, assignments, user.user_id), undefined, transaction);
+        await UserPermissionRepository.grantRoleDefaults(newUserId, Number(role.role_id), user.user_id, transaction);
 
         return newUser.public_id;
     });
 
-    return getById(role, newUserPublicId, user);
+    return getById(role.key, newUserPublicId, user);
 };
 
 /**
- * Edición de un usuario con el rol de la ruta (su rol actual) — nunca contraseña. Un cambio de rol
- * solo se permite entre administrador y empleado; `sucursales` reemplaza sus asignaciones dentro
- * del alcance de quien edita. Los permisos NO se tocan: son independientes del rol, se ajustan
- * con el picker de permisos por usuario.
+ * Edición de un usuario con el rol de la ruta (su rol actual) — nunca contraseña. El rol solo cambia
+ * entre administrador y empleado; `companies` + `sucursales` reemplazan sus asignaciones dentro del
+ * alcance de quien edita. Los permisos no se tocan.
  */
 export const update = async (roleParam: string, publicId: string, data: UpdateManagedUserInput, user: AuthenticatedUser) => {
-    const role = resolveRole(roleParam);
+    const role = await resolveRole(roleParam);
     const target = await loadTarget(user, role, publicId);
-    const { role: nextRole, sucursales, ...profile } = data;
+    const { role: nextRoleKey, companies, sucursales, ...profile } = data;
 
-    let nextRoleId: number | undefined;
-    if (nextRole !== undefined && nextRole !== role) {
-        if (!SUCURSAL_ROLES.includes(role) || !SUCURSAL_ROLES.includes(nextRole)) {
+    let nextRole = role;
+    if (nextRoleKey !== undefined && nextRoleKey !== role.key) {
+        nextRole = await resolveRole(nextRoleKey);
+        if (!isBranchScope(role.scope_level) || !isBranchScope(nextRole.scope_level)) {
             throw new ValidationError('Solo se puede cambiar el rol entre administrador y empleado');
         }
         if (!canAssignRole(user, nextRole)) throw new ForbiddenError('No tenés permisos para asignar este rol');
-
-        const roleRow = await RoleRepository.findByKey(nextRole);
-        if (!roleRow) throw new ValidationError(`El rol "${nextRole}" no existe`);
-        nextRoleId = roleRow.role_id;
     }
 
     const targetId = Number(target.user_id);
-    const assignments = sucursales ? await resolveSucursalAssignments(user, sucursales) : null;
-    const assignedRole = nextRoleId !== undefined ? nextRole! : role;
+    const changesAssignments = companies !== undefined && isAssignableScope(role.scope_level);
+    const scope = changesAssignments ? await findAccessibleEntityIds(user) : undefined;
+    const assignments = changesAssignments ? await resolveAssignments({ companies, sucursales }, scope, target.tenant_id) : null;
+    const roleChanged = nextRole.role_id !== role.role_id;
 
     await sequelize.transaction(async (transaction) => {
         const lockedTarget = await UserRepository.lockById(targetId, transaction);
         if (!lockedTarget) throw new NotFoundError('Usuario no encontrado');
-        if (assignments && await CompanyRepository.isTenantOwner(targetId, transaction)) {
-            throw new ConflictError('La asignación del dueño no se modifica desde la gestión de usuarios.');
-        }
-        if (assignments) await assertUserLimit(assignments, transaction, targetId);
-        await applyProfileChanges(lockedTarget, nextRoleId !== undefined ? { ...profile, role_id: nextRoleId } : profile, transaction);
-
+        await applyProfileChanges(lockedTarget, roleChanged ? { ...profile, role_id: nextRole.role_id } : profile, transaction);
         if (assignments) {
-            const scopeEntityIds = await findAccessibleEntityIds(user);
-            await UserCompanyRepository.replaceSucursales(targetId, assignments.map((assignment) => ({
-                user_id: targetId,
-                sucursal_id: assignment.entity_id,
-                tenant_id: assignment.tenant_id,
-                is_active: true,
-                created_by: user.user_id,
-            })), scopeEntityIds, transaction);
+            await UserCompanyRepository.replaceAssignments(targetId, toAssignmentRows(targetId, assignments, user.user_id), scope, transaction);
         }
     });
 
-    if (assignments || nextRoleId !== undefined || profile.is_enabled !== undefined) {
+    if (assignments || roleChanged || profile.is_enabled !== undefined) {
         await invalidateUserAuthCache(targetId);
     }
 
-    return getById(assignedRole, target.public_id, user);
+    return getById(nextRole.key, target.public_id, user);
+};
+
+/**
+ * Reasignación del dueño del tenant sobre sí mismo: puede ponerse en cualquier empresa o sucursal
+ * de su tenant, o quitarse de todas. Reemplaza todas sus asignaciones.
+ */
+export const updateOwnAssignments = async (input: Required<AssignmentInput>, user: AuthenticatedUser) => {
+    const userId = Number(user.user_id);
+    if (!await CompanyRepository.isTenantOwner(userId)) throw new ForbiddenError('Solo el dueño de la empresa puede reasignarse.');
+
+    const assignments = await resolveAssignments(input, undefined, user.tenant_id);
+
+    await sequelize.transaction((transaction) =>
+        UserCompanyRepository.replaceAssignments(userId, toAssignmentRows(userId, assignments, userId), undefined, transaction));
+    await invalidateUserAuthCache(userId);
+
+    return loadAssignments(user, userId);
 };

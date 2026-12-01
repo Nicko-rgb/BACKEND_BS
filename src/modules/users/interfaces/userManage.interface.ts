@@ -20,15 +20,18 @@ export type ManagedProfileInput = ProfileFields & {
     is_enabled?: boolean;
 };
 
-// Alta de usuario con el rol de la ruta.
-export type CreateManagedUserInput = ManagedProfileInput & {
-    password?: string | null;
+// Empresas y/o sucursales a asignar, por public_id.
+export interface AssignmentInput {
+    companies?: string[];
     sucursales?: string[];
-    company_public_id?: string;
+}
+
+// Alta de usuario con el rol de la ruta.
+export type CreateManagedUserInput = ManagedProfileInput & AssignmentInput & {
+    password?: string | null;
 };
 
 // Edición de usuario con el rol de la ruta — nunca cambia la contraseña.
-export type UpdateManagedUserInput = ManagedProfileInput & {
+export type UpdateManagedUserInput = ManagedProfileInput & AssignmentInput & {
     role?: string;
-    sucursales?: string[];
 };

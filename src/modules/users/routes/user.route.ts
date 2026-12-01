@@ -2,7 +2,8 @@ import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId } from '../../../shared/middlewares/validateDTO';
 import { updateOwnProfileSchema } from '../dto/user.schema';
-import { getOwnProfile, updateOwnProfile, listByCompany } from '../controllers/user.controller';
+import { updateOwnAssignmentsSchema } from '../dto/userManage.schema';
+import { getOwnProfile, updateOwnProfile, updateOwnAssignments, listByCompany } from '../controllers/user.controller';
 
 const router = createRouter();
 
@@ -22,5 +23,12 @@ router.get('/me', resolveAuthorization('user.profile_view'), getOwnProfile);
  * @access cualquier usuario autenticado con `user.profile_edit`
  */
 router.put('/me', resolveAuthorization('user.profile_edit'), validateDTO(updateOwnProfileSchema), updateOwnProfile);
+
+/**
+ * @route PUT /api/v2/users/me/assignments
+ * @desc  El dueño del tenant se reasigna a sí mismo — reemplaza todas sus empresas y sucursales del tenant
+ * @access dueño del tenant (chequeo en el service)
+ */
+router.put('/me/assignments', resolveAuthorization('user.profile_edit'), validateDTO(updateOwnAssignmentsSchema), updateOwnAssignments);
 
 export default router;

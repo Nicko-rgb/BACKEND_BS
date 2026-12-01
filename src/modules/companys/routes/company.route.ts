@@ -2,7 +2,7 @@ import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
 import { listCompaniesQuerySchema, registerCompanySchema, updateCompanySchema } from '../dto/company.schema';
-import { list, registerCompany, getByPublicId, updateByPublicId, getBranchTree, getTenantTree } from '../controllers/company.controller';
+import { list, registerCompany, getByPublicId, updateByPublicId, getTenantTree } from '../controllers/company.controller';
 
 const router = createRouter();
 
@@ -55,24 +55,10 @@ router.put('/:publicId',
 );
 
 /**
- * @route GET /api/v2/companys/public/:entityPublicId/tree
- * @desc  Árbol empresa → sucursales → espacios con moneda y ventana operativa.
- *        `entityPublicId` puede ser el public_id de una empresa o de una sucursal;
- *        devuelve el árbol del tenant con `access` por nodo. Única fuente de
- *        verdad del contexto de empresa para el panel admin.
- * @access Autenticado (panel admin).
- */
-router.get('/public/:entityPublicId/tree',
-    resolveAuthorization(),
-    validatePublicId('entityPublicId'),
-    getBranchTree
-);
-
-/**
  * @route GET /api/v2/companys/public/tree-tenant/:tenantId
- * @desc  Árbol liviano de un tenant — empresas → sucursales con nombre, public_id y status.
- *        Sin espacios, moneda, horarios ni plan: pensado para selectores de asignación.
- * @access Autenticado (panel admin).
+ * @desc  Árbol empresa → sucursales → espacios del tenant con moneda, ventana operativa
+ *        y `access` por nodo. Única fuente de verdad del contexto de empresa para el panel admin.
+ * @access system (cualquier tenant); demás roles, solo con alguna asignación dentro del tenant.
  */
 router.get('/public/tree-tenant/:tenantId',
     resolveAuthorization(),

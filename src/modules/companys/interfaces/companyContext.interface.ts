@@ -13,31 +13,18 @@ export type ContextCompanyStatus = 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE';
 export interface ContextCompanyRecord {
     company_id: number;
     parent_company_id: number | null;
+    owner_user_id?: number | null;
     public_id: string;
     name: string;
     address?: string | null;
     status?: ContextCompanyStatus | null;
     country?: ContextCountryRecord | null;
-    parentCompany?: ContextCompanyRecord | null;
 }
 
 export interface ContextSpaceRecord {
     sucursal_id: number;
     public_id: string;
     name: string;
-}
-
-export interface CompanyContextSucursalNode {
-    entity: ContextCompanyRecord;
-    access: boolean;
-    spaces: ContextSpaceRecord[];
-}
-
-export interface CompanyContextNode {
-    entity: ContextCompanyRecord;
-    access: boolean;
-    isPrimary: boolean;
-    sucursales: CompanyContextSucursalNode[];
 }
 
 /** Formato de salida del contexto de empresa — única fuente de verdad para el front. */
@@ -71,34 +58,10 @@ export interface CompanyContextCompanyOut {
     sucursales: CompanyContextSucursalOut[];
 }
 
-export interface CompanyContextPlanOut {
-    name: string;
-    code: string;
-    status: string;
-    isEffective: boolean;
-    currentPeriodStart: Date | string | null;
-    currentPeriodEnd: Date | string | null;
-}
-
 export interface CompanyContextTreeOut {
+    tenantId: string;
+    /** El usuario es el dueño del tenant — puede reasignarse a cualquier entidad del árbol. */
+    isOwner: boolean;
     companies: CompanyContextCompanyOut[];
-    currentPlan: CompanyContextPlanOut | null;
     loadedAt: string;
-    userPublicId: string;
-}
-
-/** Nodo liviano de empresa/sucursal para selectores de asignación — sin espacios, moneda ni horarios. */
-export interface AssignableEntityOut {
-    publicId: string;
-    name: string;
-    status: ContextCompanyStatus | null;
-}
-
-/** Árbol liviano del tenant: empresa principal → sus sucursales. */
-export interface CompanyTenantNodeOut extends AssignableEntityOut {
-    branches: AssignableEntityOut[];
-}
-
-export interface CompanyTenantTreeOut {
-    companies: CompanyTenantNodeOut[];
 }

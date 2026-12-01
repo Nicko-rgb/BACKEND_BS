@@ -25,29 +25,25 @@ export const createSucursal = async (data: CreationAttributes<UserSucursal>, tra
     return UserSucursal.create(data, { transaction });
 };
 
-// Asignaciones usuario ↔ empresa raíz en lote (alta de un super_admin a su empresa).
-export const bulkCreate = async (rows: CreationAttributes<UserCompany>[], transaction: Transaction) => {
-    return UserCompany.bulkCreate(rows, { transaction });
-};
-
-// Asignaciones usuario ↔ sucursal en lote (alta/edición de administrador/empleado).
-export const bulkCreateSucursales = async (rows: CreationAttributes<UserSucursal>[], transaction: Transaction) => {
-    return UserSucursal.bulkCreate(rows, { transaction });
-};
-
-// Reemplaza las sucursales asignadas a un usuario. Con `scopeEntityIds`, solo toca las
-// asignaciones dentro del alcance de quien edita — las de fuera quedan intactas.
-export const replaceSucursales = async (
+/**
+ * Reemplaza las asignaciones (empresas y sucursales) de un usuario. Con `scopeEntityIds` solo toca
+ * las que están dentro de ese alcance — las de fuera quedan intactas.
+ */
+export const replaceAssignments = async (
     userId: number,
-    rows: CreationAttributes<UserSucursal>[],
+    rows: { companies: CreationAttributes<UserCompany>[]; sucursales: CreationAttributes<UserSucursal>[] },
     scopeEntityIds: number[] | undefined,
     transaction: Transaction,
 ) => {
-    await UserSucursal.destroy({
-        where: { user_id: userId, ...(scopeEntityIds ? { sucursal_id: { [Op.in]: scopeEntityIds } } : {}) },
-        transaction,
-    });
-    if (rows.length > 0) await UserSucursal.bulkCreate(rows, { transaction });
+    const inScope = (column: 'company_id' | 'sucursal_id') => (scopeEntityIds ? { [column]: { [Op.in]: scopeEntityIds } } : {});
+    await Promise.all([
+        UserCompany.destroy({ where: { user_id: userId, ...inScope('company_id') }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId, ...inScope('sucursal_id') }, transaction }),
+    ]);
+    await Promise.all([
+        rows.companies.length > 0 && UserCompany.bulkCreate(rows.companies, { transaction }),
+        rows.sucursales.length > 0 && UserSucursal.bulkCreate(rows.sucursales, { transaction }),
+    ]);
 };
 
 // ── Lecturas ──────────────────────────────────────────────────────────────────
@@ -55,8 +51,8 @@ export const replaceSucursales = async (
 // Ids de entidad (empresa raíz o sucursal) con asignación activa de un usuario.
 export const findActiveEntityIdsByUserId = async (userId: number, transaction?: Transaction): Promise<number[]> => {
     const [companies, sucursales] = await Promise.all([
-        UserCompany.findAll({ where: { user_id: userId, is_active: true }, attributes: ['company_id'], transaction }),
-        UserSucursal.findAll({ where: { user_id: userId, is_active: true }, attributes: ['sucursal_id'], transaction }),
+        UserCompany.findAll({ where: { user_id: userId }, attributes: ['company_id'], transaction }),
+        UserSucursal.findAll({ where: { user_id: userId }, attributes: ['sucursal_id'], transaction }),
     ]);
 
     // BIGINT — Sequelize lo devuelve como string, se normaliza a number.
@@ -74,51 +70,25 @@ export const findActiveEntityIdsByUserId = async (userId: number, transaction?: 
 export const hasEntityAssignment = async (userId: number, entityId: number, transaction?: Transaction): Promise<boolean> => {
     const [row] = await sequelize.query<{ has_access: boolean }>(`
         SELECT EXISTS(
-            SELECT 1 FROM dsg_bss_user_company  WHERE user_id = :userId AND company_id  = :entityId AND is_active
+            SELECT 1 FROM dsg_bss_user_company  WHERE user_id = :userId AND company_id  = :entityId
             UNION ALL
-            SELECT 1 FROM dsg_bss_user_sucursal WHERE user_id = :userId AND sucursal_id = :entityId AND is_active
+            SELECT 1 FROM dsg_bss_user_sucursal WHERE user_id = :userId AND sucursal_id = :entityId
         ) AS has_access`, { replacements: { userId, entityId }, type: QueryTypes.SELECT, transaction });
 
     return row?.has_access === true;
 };
 
-/**
- * Asignaciones activas de una empresa y sus sucursales, normalizadas a
- * `{ entityId, user }`: empresa desde `user_company`, sucursal desde
- * `user_sucursal`. Con el usuario y su país — dueño explícito incluido.
- */
-export const findActiveByCompanyIds = async (companyIds: number[]) => {
-    if (companyIds.length === 0) return [];
+// Asignaciones (usuario ↔ entidad) de una empresa y sus sucursales — empresa desde user_company, sucursal desde user_sucursal.
+export const findByEntityIds = async (entityIds: number[]): Promise<{ entityId: number; userId: number }[]> => {
+    if (entityIds.length === 0) return [];
 
-    const include = [{ association: 'user', include: [{ association: 'roleRef' }, { association: 'country' }] }];
     const [companies, sucursales] = await Promise.all([
-        UserCompany.findAll({
-            where: { company_id: { [Op.in]: companyIds }, is_active: true },
-            include,
-            order: [['created_at', 'ASC']],
-        }),
-        UserSucursal.findAll({
-            where: { sucursal_id: { [Op.in]: companyIds }, is_active: true },
-            include,
-            order: [['created_at', 'ASC']],
-        }),
+        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'company_id'] }),
+        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'sucursal_id'] }),
     ]);
 
     return [
-        ...companies.map((row) => ({ entityId: Number(row.company_id), user: row.user! })),
-        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), user: row.user! })),
+        ...companies.map((row) => ({ entityId: Number(row.company_id), userId: Number(row.user_id) })),
+        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), userId: Number(row.user_id) })),
     ];
-};
-
-// Usuarios distintos de la empresa y sus sucursales — unión de ambas tablas de acceso.
-export const countActiveUsersByCompanyIds = async (companyIds: number[], transaction?: Transaction): Promise<number> => {
-    if (companyIds.length === 0) return 0;
-    const [row] = await sequelize.query<{ count: number }>(`
-        SELECT COUNT(DISTINCT user_id)::integer AS count
-        FROM (
-            SELECT user_id FROM dsg_bss_user_company WHERE is_active AND company_id IN (:companyIds)
-            UNION
-            SELECT user_id FROM dsg_bss_user_sucursal WHERE is_active AND sucursal_id IN (:companyIds)
-        ) assigned`, { replacements: { companyIds }, type: QueryTypes.SELECT, transaction });
-    return row.count;
 };

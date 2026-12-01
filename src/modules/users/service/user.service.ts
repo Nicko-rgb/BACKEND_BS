@@ -16,15 +16,11 @@ export const listByCompany = async (companyPublicId: string, actor: Authenticate
     const accessibleIds = await findAccessibleEntityIds(actor);
     company.subsidiaries = await CompanyRepository.findBranchIdentitiesByParentId(Number(company.company_id), accessibleIds);
     const ids = [Number(company.company_id), ...company.subsidiaries.map((branch) => Number(branch.company_id))];
-    const assignments = await UserCompanyRepository.findActiveByCompanyIds(ids);
-    // El dueño del tenant puede no tener fila propia en user_company; se agrega para que
-    // aparezca en la lista colgado de la empresa principal.
-    const ownerUserId = await CompanyRepository.findOwnerUserIdByTenantId(company.tenant_id);
-    if (ownerUserId != null && !assignments.some((row) => Number(row.user.user_id) === ownerUserId)) {
-        const owner = await UserRepository.findById(ownerUserId);
-        if (owner) assignments.push({ entityId: Number(company.company_id), user: owner });
-    }
-    return { company, assignments };
+    const [users, assignments] = await Promise.all([
+        UserRepository.findByTenantId(company.tenant_id),
+        UserCompanyRepository.findByEntityIds(ids),
+    ]);
+    return { company, users, assignments };
 };
 
 // Usuario con su país y su rol.

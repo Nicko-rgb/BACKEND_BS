@@ -142,6 +142,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
         'reports.view',
         'statistics.view',
 
+        // Suscripción
+        'subscription.view',
+
         // Perfil propio — todo usuario autenticado puede ver/editar sus datos.
         'user.profile_edit',
         'user.profile_view',

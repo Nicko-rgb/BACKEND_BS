@@ -42,6 +42,7 @@ export interface ResolvedAuthorization {
     roleId: number;
     roleKey: string;
     scopeLevel: number | null;
+    tenantId: string | null;
     permissions: string[];
 }
 
@@ -61,6 +62,7 @@ const loadRoleData = async (roleId: number): Promise<RoleAuthData> => {
 
 interface UserAuthData {
     roleId: number;
+    tenantId: string | null;
     isEnabled: boolean;
     permissionKeys: string[];
 }
@@ -71,7 +73,7 @@ const loadUserData = async (userId: number): Promise<UserAuthData> => {
         if (!user) throw new UnauthorizedError('Usuario no encontrado');
 
         const permissionKeys = await UserPermissionRepository.findKeysByUserId(userId);
-        return { roleId: Number(user.role_id), isEnabled: user.is_enabled, permissionKeys };
+        return { roleId: Number(user.role_id), tenantId: user.tenant_id ?? null, isEnabled: user.is_enabled, permissionKeys };
 
     }, CACHE_TTL_SECONDS);
 };
@@ -92,6 +94,7 @@ export const resolveAuthorization = async (userId: number): Promise<ResolvedAuth
         roleId: userData.roleId,
         roleKey: roleData.key,
         scopeLevel: roleData.scopeLevel,
+        tenantId: userData.tenantId ?? null,
         permissions: userData.permissionKeys,
     };
 };

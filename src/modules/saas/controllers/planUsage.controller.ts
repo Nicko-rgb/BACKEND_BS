@@ -9,7 +9,7 @@ export const getPlanUsage = async (req: Request, res: Response) => {
 };
 
 export const getPlanUsageOverview = async (req: Request, res: Response) => {
-    const { company, subscription, primaryCompany, companiesCount, companyUsage } =
+    const { company, subscription, primaryCompany, companiesCount, users, companyUsage } =
         await PlanLimitsService.getPlanUsageOverview(String(req.params.companyPublicId), req.user!);
-    return ApiResponse.ok(res, toPlanUsageOverviewDto(company, subscription, primaryCompany, companiesCount, companyUsage), 'Resumen de uso del plan obtenido exitosamente');
+    return ApiResponse.ok(res, toPlanUsageOverviewDto(company, subscription, primaryCompany, companiesCount, users, companyUsage), 'Resumen de uso del plan obtenido exitosamente');
 };

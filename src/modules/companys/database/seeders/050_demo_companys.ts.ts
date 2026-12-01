@@ -83,6 +83,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             social_id: null,
             social_provider: null,
             role_id: superAdminRole.role_id,
+            tenant_id: tenantId,
             is_enabled: true,
             country_id: PERU_COUNTRY_ID,
             date_birth: '2002-01-15',
@@ -124,7 +125,6 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             user_id: owner.user_id,
             company_id: company.company_id,
             tenant_id: tenantId,
-            is_active: true,
             created_by: systemUserId,
         }, transaction);
 
@@ -187,7 +187,6 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             user_id: owner.user_id,
             sucursal_id: sucursal.company_id,
             tenant_id: tenantId,
-            is_active: true,
             created_by: systemUserId,
         }, transaction);
 
@@ -200,6 +199,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             social_id: null,
             social_provider: null,
             role_id: adminRole.role_id,
+            tenant_id: tenantId,
             is_enabled: true,
             country_id: PERU_COUNTRY_ID,
             date_birth: '2004-06-20',
@@ -217,7 +217,6 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             user_id: admin.user_id,
             sucursal_id: sucursal.company_id,
             tenant_id: tenantId,
-            is_active: true,
             created_by: systemUserId,
         }, transaction);
 

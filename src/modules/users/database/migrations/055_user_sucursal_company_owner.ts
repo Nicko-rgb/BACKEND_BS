@@ -106,7 +106,7 @@ const migration: MigrationFile = {
         //     (mismo criterio que el alta de sucursal). Revocarlo luego es manual.
         await sequelize.query(`
             INSERT INTO dsg_bss_user_sucursal (user_id, sucursal_id, tenant_id, created_at, updated_at)
-            SELECT o.owner_user_id, s.company_id, s.tenant_id, true, NOW(), NOW()
+            SELECT o.owner_user_id, s.company_id, s.tenant_id, NOW(), NOW()
             FROM dsg_bss_company s
             JOIN dsg_bss_company o ON o.tenant_id = s.tenant_id AND o.parent_company_id IS NULL AND o.owner_user_id IS NOT NULL
             WHERE s.parent_company_id IS NOT NULL

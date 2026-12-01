@@ -193,23 +193,35 @@ export const findSucursalByPublicId = async (publicId: string) => {
 };
 
 // Sucursales por public_id, con el public_id de su empresa padre.
-export const findSucursalesByPublicIds = async (publicIds: string[]) => {
+// Empresas raíz de un tenant (ids, ascendentes) — para bloquear y resolver el plan del grupo.
+export const findRootIdsByTenantId = async (tenantId: string, transaction?: Transaction): Promise<number[]> => {
+    const roots = await Company.findAll({
+        where: { tenant_id: tenantId, parent_company_id: null },
+        attributes: ['company_id'],
+        order: [['company_id', 'ASC']],
+        transaction,
+    });
+    return roots.map((root) => Number(root.company_id));
+};
+
+// Empresas y sucursales a asignar, por public_id — identificación interna para armar las filas de acceso.
+export const findAssignableByPublicIds = async (publicIds: string[]) => {
     if (publicIds.length === 0) return [];
 
     return Company.findAll({
-        where: { public_id: { [Op.in]: publicIds }, parent_company_id: { [Op.ne]: null } },
-        attributes: ['company_id', 'public_id', 'name', 'tenant_id'],
-        include: [{ association: 'parentCompany', attributes: ['company_id', 'public_id', 'tenant_id'] }],
+        where: { public_id: { [Op.in]: publicIds } },
+        attributes: ['company_id', 'public_id', 'tenant_id', 'parent_company_id'],
     });
 };
 
-// Empresa o sucursal por public_id — solo identificación pública (sin tenant ni id interno).
+// Empresa o sucursal por id — public_id, nombre y si es sucursal (sin tenant).
 export const findPublicByIds = async (ids: number[]) => {
     if (ids.length === 0) return [];
 
     return Company.findAll({
         where: { company_id: { [Op.in]: ids } },
-        attributes: ['company_id', 'public_id', 'name'],
+        attributes: ['company_id', 'public_id', 'name', 'parent_company_id'],
+        order: [['name', 'ASC']],
     });
 };
 
