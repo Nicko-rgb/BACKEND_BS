@@ -71,3 +71,16 @@ export const findByEntityIds = async (entityIds: number[]): Promise<{ entityId: 
         ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), userId: Number(row.user_id) })),
     ];
 };
+
+// Filas de un usuario en user_company y user_sucursal, con su fecha de asignación.
+export const findByUserId = async (userId: number): Promise<{ entityId: number; assignedAt: Date }[]> => {
+    const [companies, sucursales] = await Promise.all([
+        UserCompany.findAll({ where: { user_id: userId }, attributes: ['company_id', 'created_at'] }),
+        UserSucursal.findAll({ where: { user_id: userId }, attributes: ['sucursal_id', 'created_at'] }),
+    ]);
+
+    return [
+        ...companies.map((row) => ({ entityId: Number(row.company_id), assignedAt: row.created_at })),
+        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), assignedAt: row.created_at })),
+    ];
+};

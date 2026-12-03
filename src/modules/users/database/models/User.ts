@@ -62,6 +62,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
     declare pageTours?: NonAttribute<UserPageTour[]>;
     declare media?: NonAttribute<Media[]>;
     declare roleRef?: NonAttribute<Role>;
+    declare creator?: NonAttribute<User>;
 }
 
 User.init({

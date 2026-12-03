@@ -59,3 +59,8 @@ export const updatePassword = async (userId: number, hashedPassword: string, tra
 export const update = async (user: User, data: Partial<InferAttributes<User>>, transaction?: Transaction) => {
     return user.update(data, { transaction });
 };
+
+// Solo el id interno de un usuario por su public_id.
+export const findIdByPublicId = async (publicId: string) => {
+    return User.findOne({ where: { public_id: publicId }, attributes: ['user_id'] });
+};

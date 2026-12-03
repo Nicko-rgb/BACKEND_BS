@@ -232,3 +232,15 @@ export const findBranchTreeNodeByPublicId = async (publicId: string) => {
         include: [{ association: 'parentCompany', attributes: ['company_id', 'public_id', 'name'] }],
     });
 };
+
+// Empresas o sucursales por id con su dirección y ubigeo completo.
+export const findLocationsByIds = async (ids: number[]) => {
+    if (ids.length === 0) return [];
+
+    return Company.findAll({
+        where: { company_id: { [Op.in]: ids } },
+        attributes: ['company_id', 'public_id', 'name', 'address', 'country_id', 'parent_company_id'],
+        include: [{ association: 'ubigeo', include: [{ association: 'parent', include: [{ association: 'parent' }] }] }],
+        order: [['name', 'ASC']],
+    });
+};
