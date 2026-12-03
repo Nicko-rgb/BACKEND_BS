@@ -8,13 +8,8 @@ import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { CreateBookingClientInput } from '../interfaces/userManageBooking.interface';
 
 /**
- * Operaciones de usuario que nacen de una reserva (alta manual desde el
- * calendario admin). Vive separado de `userManage.service.ts` —que administra
- * clientes de forma global— y de `user.service.ts` —autogestión del propio
- * usuario—.
- *
- * No abre transacción propia: siempre corre dentro de la del llamador para que
- * usuario, pago y reserva se confirmen o reviertan juntos.
+ * Alta de cliente desde una reserva manual del calendario admin.
+ * Corre dentro de la transacción del llamador.
  */
 
 /** Alta de cliente sin contraseña ni asignación a empresa/sucursal. */

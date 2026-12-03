@@ -151,11 +151,6 @@ export const findOwnerUserIdByTenantId = async (tenantId: string, transaction?: 
     return company?.owner_user_id != null ? Number(company.owner_user_id) : null;
 };
 
-// ¿El usuario es dueño de algún tenant? — un dueño por tenant, declarado en la empresa primaria.
-export const isTenantOwner = async (userId: number, transaction?: Transaction): Promise<boolean> => {
-    return (await Company.count({ where: { owner_user_id: userId }, transaction })) > 0;
-};
-
 /**
  * Empresa principal por `public_id` (UUID único por fila, lo único expuesto en URLs —
  * nunca `company_id` ni `tenant_id`). Trae país y ubigeo, sin usuarios ni sucursales.
@@ -202,16 +197,6 @@ export const findRootIdsByTenantId = async (tenantId: string, transaction?: Tran
         transaction,
     });
     return roots.map((root) => Number(root.company_id));
-};
-
-// Empresas y sucursales a asignar, por public_id — identificación interna para armar las filas de acceso.
-export const findAssignableByPublicIds = async (publicIds: string[]) => {
-    if (publicIds.length === 0) return [];
-
-    return Company.findAll({
-        where: { public_id: { [Op.in]: publicIds } },
-        attributes: ['company_id', 'public_id', 'tenant_id', 'parent_company_id'],
-    });
 };
 
 // Empresa o sucursal por id — public_id, nombre y si es sucursal (sin tenant).

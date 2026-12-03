@@ -18,19 +18,6 @@ export const validateDTO = (schema: Schema) => {
     };
 };
 
-// Igual que validateDTO, pero elige el schema según un param de la ruta (ej. :role) — un valor
-// sin schema registrado responde 404, como una ruta inexistente.
-export const validateDTOByParam = (param: string, schemas: Record<string, Schema>) => {
-    return (req: Request, res: Response, next: NextFunction): void => {
-        const key = String(req.params[param]);
-        if (!Object.prototype.hasOwnProperty.call(schemas, key)) {
-            next(new NotFoundError('Recurso no encontrado'));
-            return;
-        }
-        void validateDTO(schemas[key])(req, res, next).catch(next);
-    };
-};
-
 // Valida que los params indicados sean public_id (UUID v7) — un valor con formato
 // inválido nunca puede existir en la DB, así que responde 404 sin consultarla.
 export const validatePublicId = (...params: string[]) => {

@@ -14,8 +14,7 @@ import type { Role } from '../database/models';
 // momento dado no tengan ningún usuario asignado.
 const RESERVED_ROLE_KEYS = ['cliente', 'empleado', 'administrador', 'super_admin', 'system'];
 
-// Alcance total y bypass de permisos — exclusivos del rol `system` (que solo otro system asigna,
-// ver users/service/userManage.service.ts). Ningún otro rol puede recibirlos desde System > Roles.
+// Alcance total, exclusivo del rol `system`.
 const SYSTEM_SCOPE_LEVEL = 1;
 
 // dsg_bss_user vive en el módulo `users` — `system` no puede importar su modelo sin crear una

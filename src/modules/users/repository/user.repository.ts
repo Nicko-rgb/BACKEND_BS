@@ -1,8 +1,5 @@
-import { Op } from 'sequelize';
 import type { InferAttributes, CreationAttributes, Transaction } from 'sequelize';
 import { User } from '../database/models';
-import { toSequelizePagination } from '../../../shared/utils/paginate';
-import type { PaginationQuery } from '../../../shared/types/pagination';
 
 // Usuario con su role_id y su rol (roleRef.key, para el bloqueo de 'cliente' en el login) — ya
 // no hace falta eager-cargar directPermissions/companyAssignments acá, authorizationResolver los
@@ -24,54 +21,6 @@ export const lockById = async (userId: number, transaction: Transaction) => {
 // Crea el usuario dentro de una transacción — usado por el alta de empresa (dueño nuevo).
 export const create = async (data: CreationAttributes<User>, transaction: Transaction) => {
     return User.create(data, { transaction });
-};
-
-export interface UserFilters {
-    search?: string;
-    role?: string;
-    countryId?: number;
-    tenantId?: string;
-}
-
-/**
- * Usuarios paginados con su país (include `country`); `tenantId` acota a los de un tenant (sin él, todos).
- * `search` busca por nombre o correo; `countryId` filtra exacto. `role` filtra
- * por la key del rol vía el join a `roleRef` (dsg_bss_role) — no contra una
- * columna de texto. `role` va en un `where` sobre el include, por eso
- * `required: true` en ese caso (si no, con `left join` dejaría pasar todos).
- */
-export const findAll = async (pagination: PaginationQuery, filters: UserFilters = {}) => {
-    const { search, role, countryId, tenantId } = filters;
-
-    return User.findAndCountAll({
-        where: {
-            ...(countryId ? { country_id: countryId } : {}),
-            ...(tenantId ? { tenant_id: tenantId } : {}),
-            ...(search ? {
-                [Op.or]: [
-                    { first_name: { [Op.iLike]: `%${search}%` } },
-                    { last_name: { [Op.iLike]: `%${search}%` } },
-                    { email: { [Op.iLike]: `%${search}%` } },
-                ],
-            } : {}),
-        },
-        include: [
-            { association: 'country' },
-            {
-                association: 'roleRef',
-                required: Boolean(role),
-                where: role ? { key: role } : undefined,
-            },
-        ],
-        order: [['created_at', 'DESC']],
-        distinct: true,
-        ...toSequelizePagination(pagination),
-    });
-};
-
-// Busca por public_id, con su país y su rol — lo único expuesto en URLs. Uso interno sigue por user_id.
-export const findByPublicId = async (publicId: string) => {
-    return User.findOne({ where: { public_id: publicId }, include: [{ association: 'country' }, { association: 'roleRef' }] });
 };
 
 // Busca por PK — SOLO uso interno (auth, FKs, nunca exponer).
@@ -110,4 +59,3 @@ export const updatePassword = async (userId: number, hashedPassword: string, tra
 export const update = async (user: User, data: Partial<InferAttributes<User>>, transaction?: Transaction) => {
     return user.update(data, { transaction });
 };
-

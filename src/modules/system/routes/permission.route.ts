@@ -26,7 +26,7 @@ router.get('/permissions/modules', resolveAuthorization('system.full_access'), l
  * @route GET /api/v2/system/permissions/assignable
  * @desc  Servida dinámica para pickers — system ve todo; el resto solo lo repartible
  *        (ASSIGNABLE_PERMISSION_KEYS). Sin paginar.
- * @access system o gestión de usuarios (mismo set que el picker de users)
+ * @access system o gestión de usuarios
  */
 router.get('/permissions/assignable', resolveAuthorization('system.full_access', 'user.administrator_manage', 'user.employee_manage'), listAssignable);
 

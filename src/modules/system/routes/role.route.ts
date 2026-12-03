@@ -37,14 +37,14 @@ router.delete('/roles/:id', resolveAuthorization('system.full_access'), remove);
 
 /**
  * @route GET /api/v2/system/roles/:id/permissions
- * @desc  Keys de la plantilla de permisos del rol
+ * @desc  Keys de la plantilla, GET DE PLANTILLA DE PERMISO PARA UN ROL - RolePermission.ts
  * @access system
  */
 router.get('/roles/:id/permissions', resolveAuthorization('system.full_access'), getPermissions);
 
 /**
  * @route PUT /api/v2/system/roles/:id/permissions
- * @desc  Reemplaza el set completo de permisos base del rol — aplica de inmediato a todos sus usuarios
+ * @desc  Reemplaza el set de PERMISOS para un ROL - RolePermission.ts
  * @access system
  */
 router.put('/roles/:id/permissions', resolveAuthorization('system.full_access'), validateDTO(replaceRolePermissionsSchema), replacePermissions);

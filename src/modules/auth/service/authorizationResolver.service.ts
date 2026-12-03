@@ -23,8 +23,8 @@
  *
  * La invalidación de este cache (invalidateRoleAuthCache/invalidateUserAuthCache) vive en
  * shared/utils/authorizationCache.ts, no acá — role.service.ts (system, al editar
- * scope de un rol) y userPermission.service.ts (users, al editar permisos de un
- * usuario) necesitan invalidar sin depender de `auth`, que ya depende de
+ * scope o la plantilla de un rol) y saasWebhook.service.ts (saas) necesitan
+ * invalidar sin depender de `auth`, que ya depende de
  * `system`/`users` para resolver (la relación inversa crearía una dependencia
  * circular entre módulos). Este archivo importa de ahí los mismos prefijos de clave, así
  * quien escribe el cache y quien lo invalida siempre coinciden en el formato.

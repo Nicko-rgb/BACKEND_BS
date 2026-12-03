@@ -1,6 +1,6 @@
 import type { AuthenticatedUser } from '../types/auth';
 
-// Roles base gestionables desde la app — clave del `:role` de /users/manage.
+// Roles base del sistema.
 export const MANAGED_ROLES = ['system', 'super_admin', 'administrador', 'empleado', 'cliente'] as const;
 
 export type ManagedRole = (typeof MANAGED_ROLES)[number];
@@ -20,20 +20,12 @@ const ROLE_MANAGE_PERMISSIONS: Record<ManagedRole, string> = {
 export const isManagedRole = (value: string): value is ManagedRole =>
     (MANAGED_ROLES as readonly string[]).includes(value);
 
-// Roles con asignación a empresa/sucursal: super_admin, administrador y empleado.
-export const isAssignableScope = (scope: number | null): boolean =>
-    scope !== null && scope >= SCOPE_LEVEL.SUPER_ADMIN && scope <= SCOPE_LEVEL.EMPLEADO;
-
-// Roles de sucursal — los únicos que cambian de rol entre sí.
-export const isBranchScope = (scope: number | null): boolean =>
-    scope === SCOPE_LEVEL.ADMINISTRADOR || scope === SCOPE_LEVEL.EMPLEADO;
-
 // Se gestiona un rol de igual o menor privilegio (scope_level mayor o igual); cliente, cualquier rol del panel.
 export const canManageScope = (actorScope: number | null, targetScope: number | null): boolean =>
     actorScope !== null && (targetScope === null || actorScope <= targetScope);
 
 /**
- * ¿`user` puede crear/editar un usuario con `role`? Exige la jerarquía por scope_level y el
+ * ¿`user` puede gestionar el rol `role`? Exige la jerarquía por scope_level y el
  * permiso de ese rol — system.full_access cubre el permiso, no la jerarquía.
  */
 export const canAssignRole = (

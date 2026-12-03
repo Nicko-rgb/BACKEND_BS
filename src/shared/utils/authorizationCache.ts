@@ -4,9 +4,8 @@
  * Claves y helpers de invalidación del cache de autorización resuelta en
  * caliente (ver modules/auth/service/authorizationResolver.service.ts).
  * Vive acá, en `shared`, en vez de en `auth`, porque tanto `system`
- * (role.service.ts, al editar el scope de un rol) como `users`
- * (userPermission.service.ts / asignaciones de empresa, al editar los
- * permisos de un usuario) necesitan invalidar sin depender de `auth` —
+ * (role.service.ts, al editar el scope de un rol) como `saas`
+ * (saasWebhook.service.ts, al habilitar al dueño) necesitan invalidar sin depender de `auth` —
  * `auth` ya depende de `system`/`users` para resolver, así que la relación
  * inversa crearía una dependencia circular entre módulos.
  *

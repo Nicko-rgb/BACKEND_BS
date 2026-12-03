@@ -10,7 +10,7 @@ import sequelize from '../../../config/db';
  * Son las dos fuentes de verdad del alcance (sin herencia por rol ni por tenant);
  * el dueño del tenant se declara en `dsg_bss_company.owner_user_id`, no acá.
  * Viven en un solo repositorio porque ambas responden a la misma operación:
- * asignar, revocar y resolver el conjunto de entidades al que llega un usuario.
+ * asignar y resolver el conjunto de entidades al que llega un usuario.
  */
 
 // ── Asignaciones ──────────────────────────────────────────────────────────────
@@ -23,27 +23,6 @@ export const create = async (data: CreationAttributes<UserCompany>, transaction:
 // Asigna un usuario a una sucursal — usado por el alta de sucursal para el auto-grant del dueño.
 export const createSucursal = async (data: CreationAttributes<UserSucursal>, transaction: Transaction) => {
     return UserSucursal.create(data, { transaction });
-};
-
-/**
- * Reemplaza las asignaciones (empresas y sucursales) de un usuario. Con `scopeEntityIds` solo toca
- * las que están dentro de ese alcance — las de fuera quedan intactas.
- */
-export const replaceAssignments = async (
-    userId: number,
-    rows: { companies: CreationAttributes<UserCompany>[]; sucursales: CreationAttributes<UserSucursal>[] },
-    scopeEntityIds: number[] | undefined,
-    transaction: Transaction,
-) => {
-    const inScope = (column: 'company_id' | 'sucursal_id') => (scopeEntityIds ? { [column]: { [Op.in]: scopeEntityIds } } : {});
-    await Promise.all([
-        UserCompany.destroy({ where: { user_id: userId, ...inScope('company_id') }, transaction }),
-        UserSucursal.destroy({ where: { user_id: userId, ...inScope('sucursal_id') }, transaction }),
-    ]);
-    await Promise.all([
-        rows.companies.length > 0 && UserCompany.bulkCreate(rows.companies, { transaction }),
-        rows.sucursales.length > 0 && UserSucursal.bulkCreate(rows.sucursales, { transaction }),
-    ]);
 };
 
 // ── Lecturas ──────────────────────────────────────────────────────────────────
