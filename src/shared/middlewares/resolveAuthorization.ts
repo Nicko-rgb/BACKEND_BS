@@ -13,7 +13,7 @@
  * Uso:
  *   router.put('/company/:publicId', resolveAuthorization('company.edit'), handler);
  *   router.get('/my-menu', resolveAuthorization(), handler);
- *   router.get('/users', resolveAuthorization('user.manage_all', 'user.employee_manage'), handler);
+ *   router.get('/users', resolveAuthorization('user.view'), handler);
  */
 import type { Request, Response, NextFunction } from 'express';
 import { verificarTokenAuth } from './verificarTokenAuth';

@@ -81,7 +81,7 @@ export const syncTemplateToUsers = async (
     grantedBy: number | null
 ): Promise<number[]> => {
     const rows = await sequelize.query<{ user_id: number }>(
-        `SELECT user_id FROM dsg_bss_user WHERE role_id = :roleId`,
+        `SELECT user_id FROM dsg_bss_user WHERE role_id = :roleId AND deleted_at IS NULL`,
         { replacements: { roleId }, type: QueryTypes.SELECT }
     );
     if (rows.length === 0) return [];
@@ -93,7 +93,7 @@ export const syncTemplateToUsers = async (
                  SELECT u.user_id, rp.permission_key, :grantedBy, NOW(), NOW()
                  FROM dsg_bss_user u
                  JOIN dsg_bss_role_permission rp ON rp.role_id = u.role_id
-                 WHERE u.role_id = :roleId AND rp.permission_key IN (:grantKeys)
+                 WHERE u.role_id = :roleId AND u.deleted_at IS NULL AND rp.permission_key IN (:grantKeys)
                  ON CONFLICT (user_id, permission_key) DO NOTHING`,
                 { replacements: { roleId, grantKeys, grantedBy }, type: QueryTypes.INSERT, transaction }
             );

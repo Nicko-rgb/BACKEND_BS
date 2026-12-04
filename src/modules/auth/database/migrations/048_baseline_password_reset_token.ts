@@ -1,5 +1,5 @@
 /**
- * Migración: crear tabla dsg_bss_password_reset_token
+ * Baseline: crear tabla dsg_bss_password_reset_token
  * Tokens de recuperación de contraseña — solo el hash SHA-256, de un solo uso y con vencimiento.
  */
 import { DataTypes } from 'sequelize';
@@ -7,7 +7,7 @@ import type { MigrationFile } from '../../../../../scripts/migrationRunner';
 
 const migration: MigrationFile = {
     meta: {
-        description: 'Create dsg_bss_password_reset_token',
+        description: 'Baseline: create dsg_bss_password_reset_token',
         module: 'auth',
         order: 48
     },

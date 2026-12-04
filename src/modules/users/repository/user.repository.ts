@@ -9,9 +9,9 @@ export const findByEmailForLogin = async (email: string) => {
     return User.findOne({ where: { email }, include: [{ association: 'roleRef' }] });
 };
 
-// Busca por correo — usado para bloquear un alta con un correo ya registrado.
+// Busca por correo, incluidos los eliminados — un correo usado no se vuelve a registrar.
 export const findByEmail = async (email: string) => {
-    return User.findOne({ where: { email } });
+    return User.findOne({ where: { email }, paranoid: false });
 };
 
 export const lockById = async (userId: number, transaction: Transaction) => {
@@ -26,20 +26,6 @@ export const create = async (data: CreationAttributes<User>, transaction: Transa
 // Busca por PK — SOLO uso interno (auth, FKs, nunca exponer).
 export const findById = async (id: number) => {
     return User.findByPk(id, { include: [{ association: 'country' }, { association: 'roleRef' }] });
-};
-
-// Usuarios que pertenecen a un tenant — cupo `maxUsers` del plan.
-export const countByTenantId = async (tenantId: string, transaction?: Transaction): Promise<number> => {
-    return User.count({ where: { tenant_id: tenantId }, transaction });
-};
-
-// Usuarios de un tenant con su país y su rol.
-export const findByTenantId = async (tenantId: string) => {
-    return User.findAll({
-        where: { tenant_id: tenantId },
-        include: [{ association: 'country' }, { association: 'roleRef' }],
-        order: [['first_name', 'ASC'], ['last_name', 'ASC']],
-    });
 };
 
 // Rol y estado de un usuario — lo mínimo para resolver su autorización en cada request.
@@ -63,4 +49,9 @@ export const update = async (user: User, data: Partial<InferAttributes<User>>, t
 // Solo el id interno de un usuario por su public_id.
 export const findIdByPublicId = async (publicId: string) => {
     return User.findOne({ where: { public_id: publicId }, attributes: ['user_id'] });
+};
+
+// Borrado lógico: completa deleted_at y conserva la fila para sus FK.
+export const softDelete = async (user: User, transaction: Transaction) => {
+    await user.destroy({ transaction });
 };

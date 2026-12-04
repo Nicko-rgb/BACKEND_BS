@@ -1,10 +1,8 @@
-
-import type { User } from '../database/models';
 import type { Company } from '../../companys/database/models';
-import type { UserTree } from '../interfaces/usersManage.interface';
-import type { Ubigeo } from '../../system/database/models';
+import type { Role, Ubigeo } from '../../system/database/models';
+import type { AssignableEntity, ManagedUserRow, UserDetail } from '../interfaces/usersManage.interface';
 
-export const toUserListDto = (user: User) => ({
+export const toUserListDto = ({ user, canManage, canDelete }: ManagedUserRow) => ({
     publicId: user.public_id,
     firstName: user.first_name,
     lastName: user.last_name,
@@ -13,8 +11,10 @@ export const toUserListDto = (user: User) => ({
     documentType: user.document_type ?? null,
     documentNumber: user.document_number ?? null,
     role: user.roleRef?.key ?? null,
-    isTenant: user.tenant_id ? true : false,
+    tenantId: user.tenant_id ?? null,
     isEnabled: user.is_enabled,
+    canManage,
+    canDelete,
     country: user.country ? {
         id: Number(user.country.country_id),
         name: user.country.country,
@@ -38,18 +38,32 @@ const toAssignmentDto = (entity: Company, assignedAt: Date | null) => ({
     assignedAt,
 });
 
-export const toUserTreeDto = ({ user, companies }: UserTree) => ({
-    ...toUserListDto(user),
-    dateBirth: user.date_birth ?? null,
-    createdAt: user.created_at,
-    createdBy: user.creator ? {
-        publicId: user.creator.public_id,
-        firstName: user.creator.first_name,
-        lastName: user.creator.last_name,
-        email: user.creator.email,
+export const toUserDetailDto = ({ companies, ...row }: UserDetail) => ({
+    ...toUserListDto(row),
+    dateBirth: row.user.date_birth ?? null,
+    createdAt: row.user.created_at,
+    createdBy: row.user.creator ? {
+        publicId: row.user.creator.public_id,
+        firstName: row.user.creator.first_name,
+        lastName: row.user.creator.last_name,
+        email: row.user.creator.email,
     } : null,
     companies: companies.map(({ company, assignedAt, sucursales }) => ({
         ...toAssignmentDto(company, assignedAt),
         sucursales: sucursales.map((item) => toAssignmentDto(item.sucursal, item.assignedAt)),
     })),
+});
+
+export const toCreatableRoleDto = (role: Role) => ({
+    id: Number(role.role_id),
+    key: role.key,
+    label: role.label,
+    scopeLevel: role.scope_level,
+});
+
+export const toAssignableEntityDto = ({ company, selectable, sucursales }: AssignableEntity) => ({
+    publicId: company.public_id,
+    name: company.name,
+    selectable,
+    sucursales: sucursales.map((sucursal) => ({ publicId: sucursal.public_id, name: sucursal.name })),
 });

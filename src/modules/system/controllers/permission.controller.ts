@@ -20,13 +20,6 @@ export const listModules = async (_req: Request, res: Response) => {
     return ApiResponse.ok(res, result, 'Módulos y grupos obtenidos exitosamente');
 };
 
-// Servida dinámica para pickers — system ve todo, el resto solo lo repartible.
-export const listAssignable = async (req: Request, res: Response) => {
-    const isSystem = (req.user?.permissions ?? []).includes('system.full_access');
-    const rows = await PermissionService.listAssignable(isSystem);
-    return ApiResponse.ok(res, rows.map((row) => toPermissionDto(row)), 'Permisos asignables obtenidos exitosamente');
-};
-
 // Crea un permiso nuevo
 export const create = async (req: Request, res: Response) => {
     const result = await PermissionService.create(req.validatedData);

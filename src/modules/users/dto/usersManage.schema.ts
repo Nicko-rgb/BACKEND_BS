@@ -1,6 +1,6 @@
 
-import Joi from "joi";
-import { paginationQuerySchema } from "../../../shared/dto/pagination.schema";
+import Joi from 'joi';
+import { paginationQuerySchema } from '../../../shared/dto/pagination.schema';
 
 export const listUsersQuerySchema = paginationQuerySchema.keys({
     search: Joi.string().trim().allow('').optional(),
@@ -8,10 +8,15 @@ export const listUsersQuerySchema = paginationQuerySchema.keys({
         'number.base': 'El país no es válido',
         'number.positive': 'El país no es válido',
         'number.integer': 'El país no es válido',
-    })
-})
+    }),
+    tenantId: Joi.string().guid().optional().messages({ 'string.guid': 'El grupo de empresas no es válido' }),
+});
 
-export const createSystemUserSchema = Joi.object({
+export const assignableEntitiesQuerySchema = Joi.object({
+    tenantId: Joi.string().guid().optional().messages({ 'string.guid': 'El grupo de empresas no es válido' }),
+});
+
+const personSchema = Joi.object({
     first_name: Joi.string().trim().min(2).max(100).required()
         .messages({
             'string.empty': 'El nombre es requerido',
@@ -32,13 +37,6 @@ export const createSystemUserSchema = Joi.object({
             'string.email': 'El correo no es válido',
             'string.max': 'El correo no puede superar 100 caracteres',
             'any.required': 'El correo es requerido',
-        }),
-    password: Joi.string().min(8).max(100).required()
-        .messages({
-            'string.empty': 'La contraseña es requerida',
-            'string.min': 'La contraseña debe tener al menos 8 caracteres',
-            'string.max': 'La contraseña no puede superar 100 caracteres',
-            'any.required': 'La contraseña es requerida',
         }),
     phone: Joi.string().trim().max(20).required()
         .messages({
@@ -68,5 +66,41 @@ export const createSystemUserSchema = Joi.object({
         .messages({ 'string.pattern.base': 'Formato de fecha inválido, usar YYYY-MM-DD' }),
 });
 
-// Mismos campos del alta; la contraseña se descarta.
-export const updateUserSchema = createSystemUserSchema.keys({ password: Joi.any().strip() });
+const entitiesSchema = Joi.array().items(Joi.string().guid()).unique()
+    .messages({
+        'string.guid': 'La empresa o sucursal no es válida',
+        'array.unique': 'Hay empresas o sucursales repetidas',
+    });
+
+export const createUserSchema = personSchema.keys({
+    password: Joi.string().min(8).max(100).required()
+        .messages({
+            'string.empty': 'La contraseña es requerida',
+            'string.min': 'La contraseña debe tener al menos 8 caracteres',
+            'string.max': 'La contraseña no puede superar 100 caracteres',
+            'any.required': 'La contraseña es requerida',
+        }),
+    role_id: Joi.number().integer().positive().required()
+        .messages({
+            'number.base': 'El rol es requerido',
+            'any.required': 'El rol es requerido',
+        }),
+    entities: entitiesSchema.default([]),
+});
+
+export const updateUserSchema = personSchema.keys({
+    entities: entitiesSchema.optional(),
+});
+
+export const updateUserStatusSchema = Joi.object({
+    is_enabled: Joi.boolean().required()
+        .messages({ 'any.required': 'El estado es requerido' }),
+});
+
+export const replaceUserPermissionsSchema = Joi.object({
+    keys: Joi.array().items(Joi.string().max(100)).unique().required()
+        .messages({
+            'array.unique': 'Hay permisos repetidos',
+            'any.required': 'La lista de permisos es requerida',
+        }),
+});

@@ -1,70 +1,44 @@
 
-# Pendiente: reactivar el cobro con MercadoPago en el registro de empresa
+# Suscripción recurrente con MercadoPago (alta de empresa)
 
-## Estado actual (temporal)
+## Flujo
 
-`POST /api/v2/companys/register` (`companys/service/company.service.ts` → `register`) activa la
-empresa **de una**, sin comunicarse con MercadoPago:
+1. `POST /api/v2/companys/register` (empresa primaria) crea la empresa en `'P'`, el dueño
+   inhabilitado y la suscripción en `PENDING` con `gateway: 'MERCADOPAGO'` (`is_effective: false`).
+2. Fuera de la transacción, `saasCheckout.service.ts` → `createPaymentLink` crea el Preapproval
+   en MercadoPago con `status: 'pending'` (sin prueba gratis) y guarda `mp_preapproval_id`.
+3. Al dueño le llega el email `COMPANY_PENDING_PAYMENT` con el link (`init_point`). Si MercadoPago
+   o el email fallan, el alta queda pendiente (el reenvío del link está pendiente de construir).
+4. El dueño autoriza su tarjeta; MercadoPago cobra la primera cuota y luego cada período.
+5. Webhook `POST /api/v2/saas/webhooks/mercadopago` (`saasWebhook.service.ts`), firma validada:
+   - `subscription_authorized_payment` → `GET /authorized_payments/{id}`:
+     - pago `approved`: factura `SaaSInvoice` (una por cobro, `gateway_invoice_id` único),
+       período `debit_date` + 1 o 12 meses, suscripción `ACTIVE` y vigente. Con el primer cobro
+       se habilitan la empresa titular y el dueño, y se envía `COMPANY_REGISTERED`.
+     - pago rechazado (`rejected` / `recycling`): `ACTIVE` → `PAST_DUE`, sigue vigente.
+   - `subscription_preapproval` → `GET /preapproval/{id}`: `cancelled` → `CANCELED` con
+     `cancel_at_period_end`, sigue vigente hasta `current_period_end`.
+6. Job nocturno (`subscriptionExpiration.job.ts`) quita la vigencia:
+   - `CANCELED`: al terminar el período.
+   - MercadoPago `ACTIVE`/`PAST_DUE`: 10 días después del fin del período (reintentos de MercadoPago).
+   - Manuales: al terminar el período.
 
-- `company.is_enabled: 'A'`
-- `user.is_enabled: true` (el dueño puede loguear apenas se registra)
-- `subscription.status: 'ACTIVE'`, `gateway: 'MANUAL'`
-- No se genera ningún link de pago ni se manda ningún email al dueño.
+Las empresas hermanas se suman a la suscripción existente: no generan link.
 
-Esto es a propósito, mientras la app corre en local — la integración real de cobro **ya está
-construida y probada en sandbox**, solo desconectada del flujo de alta. Reactivarla es
-mayormente deshacer los cambios de este hilo, no reconstruir nada.
+## Variables de entorno
 
-## Qué ya existe y funciona (no hay que reescribirlo)
+- `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`: de prueba o de producción según el ambiente.
+- `MP_ENV`: `sandbox` (credenciales de prueba, el pagador es `MP_TEST_PAYER_EMAIL`) o `production`.
+  Es independiente de `NODE_ENV`, así se prueba en un servidor https con credenciales de prueba.
+- `FRONT_ADMIN_BOOKING`: URL https del ADMIN_APP — es el `back_url` del checkout.
+- Webhook en el panel de MercadoPago: `https://<backend>/api/v2/saas/webhooks/mercadopago`, en
+  "Modo de prueba" o "Modo productivo" (cada uno con su clave secreta), eventos
+  "Planes y suscripciones" (`subscription_preapproval`, `subscription_authorized_payment`).
 
-| Pieza                                                                              | Archivo                                                                                                                                                          |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Genera el Preapproval en MercadoPago (link de pago, 7 días de trial)              | `saas/service/saasCheckout.service.ts`                                                                                                                         |
-| Webhook que activa la empresa cuando MercadoPago confirma la autorización         | `saas/service/saasWebhook.service.ts`, `saas/controllers/webhook.controller.ts`, `saas/routes/webhook.route.ts`                                            |
-| Validación de firma del webhook (`WebhookSignatureValidator` del SDK)           | dentro de `saasWebhook.service.ts`                                                                                                                             |
-| Email "activa tu empresa" con el link de pago                                      | `notificacions/service/notification.service.ts` + `notificacions/service/emailEvents.config.ts` + `notificacions/templates/email/companyPendingPayment.ts` |
-| Columna `mp_preapproval_id` en la suscripción, para que el webhook la encuentre | modelo `SaaSSubscription` + baseline `028_baseline_saas_subscriptions.ts`                                                                                    |
+## Pendiente
 
-Probado en sandbox de punta a punta: se generó el Preapproval real vía curl (`collector_id`
-resuelto correctamente al vendedor de prueba de la app), y por API real desde el backend
-(logs con `subscription_id`, `back_url`, `free_trial` todos correctos).
-
-## Para reactivarlo, en `company.service.ts` → `register()`
-
-1. Volver los estados a "pendiente": `company.is_enabled: 'P'`, `user.is_enabled: false`,
-   `subscription.status: 'PENDING'`, `gateway: 'MERCADOPAGO'`.
-2. Después de la transacción (nunca adentro — es una llamada de red), llamar de nuevo a
-   `SaaSCheckoutService.createPaymentLink(subscription, plan, billingPeriod, ownerEmail, country)`.
-3. Si devuelve `paymentUrl`, llamar a
-   `NotificationService.notify(NotificationEvents.COMPANY_PENDING_PAYMENT, {...})` con los
-   datos del dueño/empresa/plan — ver el git history de este archivo para la versión exacta
-   (commit donde se movió a activación directa).
-4. `company.controller.ts` — volver a devolver `paymentUrl` en el `extra` de `ApiResponse.created`.
-5. Frontend: `CompanyService.register()` (ADMIN_APP) — volver a tipar/devolver `paymentUrl`.
-
-## Para producción (no antes)
-
-- **Credenciales**: cambiar `MP_ACCESS_TOKEN`/`MP_PUBLIC_KEY` a las de **producción** de la
-  app (no las de prueba) — se sacan de "Credenciales de producción" en el panel de
-  MercadoPago, no de "Credenciales de prueba".
-- **Sin usuarios de prueba**: en producción `payer_email` es directo el correo real del
-  formulario — no hace falta `MP_TEST_PAYER_EMAIL`, y de hecho hay que asegurarse de que
-  `resolvePayerEmail` (`saasCheckout.service.ts`) nunca lo use ahí (ya está resuelto: solo
-  aplica si `NODE_ENV === 'development'`).
-- **`FRONT_ADMIN_BOOKING`**: configurar la URL donde esté desplegado el `ADMIN_APP`.
-  Es solo el rebote del navegador después de autorizar — no
-  afecta la activación (eso lo hace el webhook), pero conviene que sea prolijo.
-- **Webhook**: la URL pública real del backend + `/api/v2/saas/webhooks/mercadopago` hay que
-  cargarla en MercadoPago bajo **"Modo productivo"** (pestaña aparte de "Modo de prueba" en
-  Webhooks), con su propia `MP_WEBHOOK_SECRET` — es una clave distinta a la de prueba.
-
-## Pendiente real, sin construir todavía
-
-La segunda rama del webhook — el cobro automático que hace MercadoPago al terminar el
-trial de 7 días (`type: 'payment'`, generar `SaaSInvoice`, extender `current_period_end`,
-pasar `status` de `TRIAL` a `ACTIVE`) — nunca se implementó. Solo se probó la rama
-`subscription_preapproval` (alta del trial). Hay que construirla y probarla contra un
-trial real vencido (o el sandbox de MercadoPago si tiene manera de acelerar el trial).
+- Reenviar el link de pago de una suscripción `PENDING` (y qué hacer si nunca se paga).
+- Cancelar o cambiar de plan desde el panel (`PUT /preapproval/{id}`).
 
 ## Notas de sandbox (para no perder tiempo la próxima vez)
 

@@ -25,6 +25,38 @@ export const createSucursal = async (data: CreationAttributes<UserSucursal>, tra
     return UserSucursal.create(data, { transaction });
 };
 
+// Asigna un usuario a varias empresas raíz y sucursales.
+export const assignEntities = async (
+    userId: number,
+    tenantId: string,
+    entities: { entityId: number; isBranch: boolean }[],
+    createdBy: number,
+    transaction: Transaction,
+) => {
+    const base = { user_id: userId, tenant_id: tenantId, created_by: createdBy };
+    await Promise.all([
+        UserCompany.bulkCreate(entities.filter((e) => !e.isBranch).map((e) => ({ ...base, company_id: e.entityId })), { transaction }),
+        UserSucursal.bulkCreate(entities.filter((e) => e.isBranch).map((e) => ({ ...base, sucursal_id: e.entityId })), { transaction }),
+    ]);
+};
+
+// Quita las asignaciones de un usuario sobre estas entidades.
+export const removeEntities = async (userId: number, entityIds: number[], transaction: Transaction) => {
+    if (entityIds.length === 0) return;
+    await Promise.all([
+        UserCompany.destroy({ where: { user_id: userId, company_id: { [Op.in]: entityIds } }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId, sucursal_id: { [Op.in]: entityIds } }, transaction }),
+    ]);
+};
+
+// Quita todas las asignaciones de un usuario.
+export const removeAllByUserId = async (userId: number, transaction: Transaction) => {
+    await Promise.all([
+        UserCompany.destroy({ where: { user_id: userId }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId }, transaction }),
+    ]);
+};
+
 // ── Lecturas ──────────────────────────────────────────────────────────────────
 
 // Ids de entidad (empresa raíz o sucursal) con asignación activa de un usuario.
@@ -57,19 +89,40 @@ export const hasEntityAssignment = async (userId: number, entityId: number, tran
     return row?.has_access === true;
 };
 
-// Asignaciones (usuario ↔ entidad) de una empresa y sus sucursales — empresa desde user_company, sucursal desde user_sucursal.
-export const findByEntityIds = async (entityIds: number[]): Promise<{ entityId: number; userId: number }[]> => {
+// Ids de los usuarios con asignación en alguna de estas entidades.
+export const findUserIdsByEntityIds = async (entityIds: number[]): Promise<number[]> => {
     if (entityIds.length === 0) return [];
 
     const [companies, sucursales] = await Promise.all([
-        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'company_id'] }),
-        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'sucursal_id'] }),
+        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id'] }),
+        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id'] }),
     ]);
 
-    return [
-        ...companies.map((row) => ({ entityId: Number(row.company_id), userId: Number(row.user_id) })),
-        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), userId: Number(row.user_id) })),
-    ];
+    return [...new Set([...companies, ...sucursales].map((row) => Number(row.user_id)))];
+};
+
+/**
+ * Usuarios distintos asignados a cada empresa raíz o a alguna de sus sucursales — cupo `maxUsers`.
+ * Un usuario sin asignaciones no cuenta en ninguna empresa.
+ */
+export const countUsersByRootIds = async (rootIds: number[], transaction?: Transaction): Promise<Map<number, number>> => {
+    if (rootIds.length === 0) return new Map();
+
+    const rows = await sequelize.query<{ rootId: string; total: number }>(`
+        SELECT root_id AS "rootId", COUNT(DISTINCT user_id)::integer AS total
+        FROM (
+            SELECT uc.company_id AS root_id, uc.user_id
+            FROM dsg_bss_user_company uc
+            WHERE uc.company_id IN (:rootIds)
+            UNION ALL
+            SELECT c.parent_company_id AS root_id, us.user_id
+            FROM dsg_bss_user_sucursal us
+            JOIN dsg_bss_company c ON c.company_id = us.sucursal_id
+            WHERE c.parent_company_id IN (:rootIds)
+        ) assigned
+        GROUP BY root_id`, { replacements: { rootIds }, type: QueryTypes.SELECT, transaction });
+
+    return new Map(rows.map((row) => [Number(row.rootId), row.total]));
 };
 
 // Filas de un usuario en user_company y user_sucursal, con su fecha de asignación.

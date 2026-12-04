@@ -8,11 +8,10 @@ const router = createRouter();
 
 /**
  * @route GET /api/v2/system/roles
- * @desc  Roles visibles para el usuario autenticado, sin paginar — system ve el catálogo completo;
- *        el resto, solo los roles que puede asignar (ver roleHierarchy.ts)
- * @access cualquier usuario autenticado
+ * @desc  Catálogo completo de roles, sin paginar
+ * @access system
  */
-router.get('/roles', resolveAuthorization(), listAll);
+router.get('/roles', resolveAuthorization('system.full_access'), listAll);
 
 /**
  * @route POST /api/v2/system/roles

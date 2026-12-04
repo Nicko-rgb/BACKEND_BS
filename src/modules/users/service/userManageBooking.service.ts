@@ -3,7 +3,7 @@ import * as UserRepository from '../repository/user.repository';
 import * as UserPermissionRepository from '../repository/userPermission.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
 import { assertCountryAvailable } from './user.service';
-import { ValidationError } from '../../../shared/errors/CustomErrors';
+import { ConflictError, ValidationError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { CreateBookingClientInput } from '../interfaces/userManageBooking.interface';
 
@@ -31,6 +31,7 @@ export const createBookingClient = async (
     // crea un usuario nuevo ni se modifican sus datos, rol, permisos o credenciales.
     if (email) {
         const existing = await UserRepository.findByEmail(email);
+        if (existing?.deleted_at) throw new ConflictError('Este correo pertenece a un usuario eliminado.');
         if (existing) return { client: existing };
     }
 

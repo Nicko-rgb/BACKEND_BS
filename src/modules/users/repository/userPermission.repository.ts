@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import type { Transaction } from 'sequelize';
 import sequelize from '../../../config/db';
 import { UserPermission } from '../database/models';
@@ -45,4 +46,24 @@ export const grantRoleDefaults = async (
     await sequelize.transaction(async (t) => {
         await UserPermission.bulkCreate(rows, { transaction: t, ignoreDuplicates: true });
     });
+};
+
+// Otorga y quita permisos del set de un usuario en una sola transacción.
+export const applyChanges = async (userId: number, grant: string[], revoke: string[], grantedBy: number): Promise<void> => {
+    await sequelize.transaction(async (transaction) => {
+        if (revoke.length > 0) {
+            await UserPermission.destroy({ where: { user_id: userId, permission_key: { [Op.in]: revoke } }, transaction });
+        }
+        if (grant.length > 0) {
+            await UserPermission.bulkCreate(
+                grant.map((permission_key) => ({ user_id: userId, permission_key, granted_by: grantedBy })),
+                { transaction, ignoreDuplicates: true },
+            );
+        }
+    });
+};
+
+// Quita todos los permisos de un usuario.
+export const removeAllByUserId = async (userId: number, transaction: Transaction): Promise<void> => {
+    await UserPermission.destroy({ where: { user_id: userId }, transaction });
 };

@@ -1,4 +1,11 @@
-// Permisos que ve en el catálogo un usuario no-system.
+/**
+ * Permisos que un usuario no-system puede repartir — mapeo manual. Filtra el catálogo del picker
+ * (GET /users/permissions/assignable) y valida el PUT de permisos de un usuario.
+ * Quedan fuera: módulo `system`, `plan.manage`, `user.permission_manage` y `user.delete` (solo por plantilla de rol).
+ */
+
+export const SYSTEM_FULL_ACCESS = 'system.full_access';
+
 export const ASSIGNABLE_PERMISSION_KEYS = [
     // ── Reservas ──
     'booking.create',
@@ -33,6 +40,9 @@ export const ASSIGNABLE_PERMISSION_KEYS = [
     'space.media_manage',
 
     // ── Usuarios ──
+    'user.view',
+    'user.create',
+    'user.edit',
     'user.client_manage',
     'user.employee_manage',
     'user.administrator_manage',
@@ -42,3 +52,7 @@ export const ASSIGNABLE_PERMISSION_KEYS = [
     'reports.view',
     'statistics.view',
 ] as const;
+
+// ¿Puede un usuario no-system otorgar esta key a otro usuario?
+export const isAssignablePermission = (key: string): boolean =>
+    (ASSIGNABLE_PERMISSION_KEYS as readonly string[]).includes(key);

@@ -77,3 +77,6 @@ export interface CompanyTree {
     company: Company;
     branches: CompanyTreeBranchNode[];
 }
+
+// Link de pago del alta: enviado al dueño, fallido (queda pendiente) o no aplica (empresa hermana).
+export type PaymentLinkResult = 'SENT' | 'FAILED' | null;

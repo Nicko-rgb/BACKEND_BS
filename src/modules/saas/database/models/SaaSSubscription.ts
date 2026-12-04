@@ -62,9 +62,9 @@ SaaSSubscription.init({
     status: {
         type: DataTypes.STRING(30),
         allowNull: false,
-        defaultValue: 'TRIAL',
+        defaultValue: 'PENDING',
         validate: { isIn: [SUBSCRIPTION_STATUSES] },
-        comment: 'PENDING, TRIAL, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE'
+        comment: 'PENDING, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE'
     },
     is_effective: {
         type: DataTypes.BOOLEAN,

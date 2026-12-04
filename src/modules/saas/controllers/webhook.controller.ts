@@ -2,9 +2,7 @@ import type { Request, Response } from 'express';
 import * as SaaSWebhookService from '../service/saasWebhook.service';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 
-// Recibe la notificación de MercadoPago (Preapproval autorizado) — endpoint público, sin
-// verificarTokenAuth: MercadoPago no manda el JWT del panel, la autenticidad se valida por
-// firma (x-signature) dentro del service.
+// Aviso de MercadoPago (suscripción o cobro recurrente) — público, la autenticidad se valida por firma en el service.
 export const handleMercadoPagoWebhook = async (req: Request, res: Response) => {
     await SaaSWebhookService.handleWebhook({
         dataId: req.query['data.id'] as string | undefined,

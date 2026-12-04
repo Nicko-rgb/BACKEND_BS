@@ -233,6 +233,16 @@ export const findBranchTreeNodeByPublicId = async (publicId: string) => {
     });
 };
 
+// Empresas o sucursales por public_id — id, tenant y padre, para validar asignaciones.
+export const findIdentitiesByPublicIds = async (publicIds: string[]) => {
+    if (publicIds.length === 0) return [];
+
+    return Company.findAll({
+        where: { public_id: { [Op.in]: publicIds } },
+        attributes: ['company_id', 'tenant_id', 'parent_company_id'],
+    });
+};
+
 // Empresas o sucursales por id con su dirección y ubigeo completo.
 export const findLocationsByIds = async (ids: number[]) => {
     if (ids.length === 0) return [];

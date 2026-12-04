@@ -71,6 +71,20 @@ export const toCompanyDetailDto = (company: Company) => {
             departmentId: department?.ubigeo_id ?? null,
             formatted: formatUbigeo(district)!,
         } : null,
+        owner: company.owner ? {
+            publicId: company.owner.public_id,
+            firstName: company.owner.first_name,
+            lastName: company.owner.last_name,
+            email: company.owner.email,
+            phone: company.owner.phone,
+            documentType: company.owner.document_type,
+            documentNumber: company.owner.document_number,
+            country: company.owner.country ? {
+                name: company.owner.country.country,
+                flagUrl: company.owner.country.flag_url,
+                phoneCode: company.owner.country.phone_code,
+            } : null,
+        } : null,
         createdAt: company.created_at,
     };
 };
