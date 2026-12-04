@@ -10,3 +10,8 @@ export const getDetail = async (req: Request, res: Response) => {
     const data = toSubscriptionDto(subscription, primaryCompany);
     return ApiResponse.ok(res, data, 'Suscripción obtenida exitosamente');
 };
+
+export const syncGateway = async (req: Request, res: Response) => {
+    const { subscription, primaryCompany } = await SubscriptionService.syncWithGateway(String(req.params.companyPublicId), req.user!);
+    return ApiResponse.ok(res, toSubscriptionDto(subscription, primaryCompany), 'Suscripción sincronizada con MercadoPago');
+};

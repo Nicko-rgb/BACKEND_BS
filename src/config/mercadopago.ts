@@ -23,6 +23,17 @@ const getAuthorizedPayment = async (id: string): Promise<MpAuthorizedPayment | n
     return response.json() as Promise<MpAuthorizedPayment>;
 };
 
+// Cobros de una suscripción (los más recientes de MercadoPago; alcanza para reconciliar).
+const searchAuthorizedPayments = async (preapprovalId: string): Promise<MpAuthorizedPayment[]> => {
+    const response = await fetch(`https://api.mercadopago.com/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`, {
+        headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
+        signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`MercadoPago /authorized_payments/search respondió ${response.status}`);
+    const body = await response.json() as { results?: MpAuthorizedPayment[] };
+    return body.results ?? [];
+};
+
 export interface MpAuthorizedPayment {
     id: number;
     preapproval_id: string;
@@ -34,4 +45,4 @@ export interface MpAuthorizedPayment {
     payment?: { id: number; status: string; status_detail?: string } | null;
 }
 
-export { client, Payment, PreApproval, isSandbox, getAuthorizedPayment };
+export { client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments };
