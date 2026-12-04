@@ -1,17 +1,16 @@
 import type { Request, Response } from 'express';
 import * as SubscriptionService from '../service/subscription.service';
-import { toSubscriptionDto } from '../dto/subscription.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
+import { toPaginationMeta } from '../../../shared/utils/paginate';
+import { toInvoiceDto } from '../dto/invoice.dto';
 
-export const getDetail = async (req: Request, res: Response) => {
-    const companyPublicId = String(req.params.companyPublicId);
-    const user = req.user!;
-    const { subscription, primaryCompany } = await SubscriptionService.getSubscription(companyPublicId, user);
-    const data = toSubscriptionDto(subscription, primaryCompany);
-    return ApiResponse.ok(res, data, 'Suscripción obtenida exitosamente');
+export const listInvoices = async (req: Request, res: Response) => {
+    const { rows, count } = await SubscriptionService.listInvoices(String(req.params.tenantId), req.validatedQuery, req.user!);
+    const pagination = toPaginationMeta(count, req.validatedQuery);
+    return ApiResponse.ok(res, rows.map(toInvoiceDto), 'Facturas obtenidas exitosamente', 200, { pagination });
 };
 
 export const syncGateway = async (req: Request, res: Response) => {
-    const { subscription, primaryCompany } = await SubscriptionService.syncWithGateway(String(req.params.companyPublicId), req.user!);
-    return ApiResponse.ok(res, toSubscriptionDto(subscription, primaryCompany), 'Suscripción sincronizada con MercadoPago');
+    await SubscriptionService.syncWithGateway(String(req.params.companyPublicId), req.user!);
+    return ApiResponse.ok(res, null, 'Suscripción sincronizada con MercadoPago');
 };

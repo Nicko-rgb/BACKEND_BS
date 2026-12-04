@@ -24,8 +24,8 @@ const toSubscriptionPlanDto = (plan: SaaSPlan) => ({
 
 /**
  * Suscripción tal como la consume el panel. Nunca expone los identificadores internos de
- * la pasarela (`stripe_customer_id`, `stripe_subscription_id`, `mp_preapproval_id`,
- * `mp_payer_email`): son datos operativos del backend, no del usuario.
+ * la pasarela (`gateway_subscription_id`, `gateway_payment_id`,
+ * `gateway_payer_email`): son datos operativos del backend, no del usuario.
  */
 export const toSubscriptionDto = (subscription: SaaSSubscription, primaryCompany: Company | null) => ({
     publicId: subscription.public_id,

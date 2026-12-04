@@ -5,10 +5,8 @@ import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
-import * as UserRepository from '../../users/repository/user.repository';
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
-import { invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
 import { NotFoundError, UnauthorizedError } from '../../../shared/errors/CustomErrors';
 import logger from '../../../config/logger';
 import { readErrorProp } from '../../../shared/errors/errorUtils';
@@ -23,19 +21,17 @@ const addBillingPeriod = (start: Date, billingPeriod: string | null): Date => {
     return end;
 };
 
-// Habilita la empresa titular y su dueño tras el primer cobro aprobado.
+// Activa la empresa titular tras el primer cobro aprobado.
 const activatePrimaryCompany = async (companyId: number, transaction: Transaction): Promise<Company | null> => {
     const company = await CompanyRepository.findByIdWithOwner(companyId);
     if (!company) return null;
     await CompanyRepository.update(company, { is_enabled: 'A' }, transaction);
-    if (company.owner) await UserRepository.update(company.owner, { is_enabled: true }, transaction);
     return company;
 };
 
 const notifyActivation = async (company: Company, planName: string) => {
     const owner = company.owner;
     if (!owner) return;
-    await invalidateUserAuthCache(Number(owner.user_id));
     try {
         await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook]', {
             ownerId: Number(owner.user_id),
@@ -54,7 +50,7 @@ const notifyActivation = async (company: Company, planName: string) => {
 
 /**
  * Cobro aprobado: factura (una por cobro, idempotente), período extendido y suscripción ACTIVE.
- * Con el primer cobro se habilitan la empresa titular y su dueño.
+ * Con el primer cobro se activa la empresa titular.
  */
 const registerApprovedCharge = async (subscription: SaaSSubscription, charge: MpAuthorizedPayment): Promise<void> => {
     const gatewayInvoiceId = String(charge.id);
@@ -89,14 +85,14 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             type: isFirstCharge ? 'INITIAL' : 'SELF_RENEWAL',
             gateway: 'MERCADOPAGO',
             gateway_invoice_id: gatewayInvoiceId,
-            payer_email: locked.mp_payer_email,
+            payer_email: locked.gateway_payer_email,
             paid_at: new Date(),
         }, transaction);
 
         await SaaSSubscriptionRepository.update(locked, {
             status: locked.status === 'CANCELED' ? 'CANCELED' : 'ACTIVE',
             is_effective: true,
-            mp_payment_id: charge.payment ? String(charge.payment.id) : locked.mp_payment_id,
+            gateway_payment_id: charge.payment ? String(charge.payment.id) : locked.gateway_payment_id,
             current_period_start: isFirstCharge ? periodStart : locked.current_period_start,
             current_period_end: currentEnd && currentEnd > periodEnd ? currentEnd : periodEnd,
         }, transaction);

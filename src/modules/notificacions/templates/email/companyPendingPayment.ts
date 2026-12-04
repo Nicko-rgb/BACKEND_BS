@@ -7,11 +7,7 @@ export interface CompanyPendingPaymentData {
     paymentUrl: string;
 }
 
-/**
- * Email al dueño recién registrado — su empresa quedó creada pero pendiente de pago hasta
- * que autorice la suscripción en MercadoPago. El link de pago abre el checkout de
- * MercadoPago directo (nunca pasa por este backend ni pide la tarjeta acá).
- */
+// Email al dueño con el link de MercadoPago para autorizar la suscripción de su empresa.
 export const companyPendingPaymentTemplate = ({ ownerName, companyName, planName, paymentUrl }: CompanyPendingPaymentData): string => base({
     title: 'Activa tu empresa en Booking Sport',
     content: `
@@ -20,8 +16,8 @@ export const companyPendingPaymentTemplate = ({ ownerName, companyName, planName
             Tu empresa <strong>${companyName}</strong> fue registrada con el plan <strong>${planName}</strong>.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-            Falta un solo paso para activarla: autorizar el cobro de tu suscripción. Tenés
-            <strong>7 días de prueba gratis</strong> — no se te cobra nada hasta que termine el trial.
+            Ya podés ingresar al panel con tu cuenta. Para activar tu empresa, autorizá el cobro
+            de tu suscripción: el primer pago se realiza al autorizarlo y se renueva automáticamente.
         </p>
         <div style="text-align:center;margin:28px 0;">
             <a href="${paymentUrl}"

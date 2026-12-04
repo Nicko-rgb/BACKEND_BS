@@ -93,22 +93,8 @@ export const updateByPublicId = async (publicId: string, data: UpdateCompanyInpu
 };
 
 /**
- * Alta de primaria: Company + User (dueño) + membrecía + suscripción, en una sola
- * transacción — la empresa primaria queda con `owner_user_id` (dueño único del
- * tenant) y el dueño con su fila en dsg_bss_user_company.
- * Alta de hermana: Company + vínculo a la suscripción y dueño existentes, y la fila
- * del dueño heredado en la nueva empresa raíz.
- * Solo system crea tenant y SaaSSubscription nuevos. Los usuarios acotados crean una
- * hermana en su grupo, con el mismo tenant y suscripción, si permite multiempresa.
- * Todo sucede en una transacción: empresa y dueño habilitados. La suscripción nueva
- * de una primaria usa `status: 'ACTIVE'`, `gateway: 'MANUAL'` — sin
- * comunicarse con MercadoPago. La integración de cobro (link de pago + trial + webhook,
- * ver saas/service/saasCheckout.service.ts y saasWebhook.service.ts, ya construida y
- * probada en sandbox) queda deshabilitada hasta que la app esté en un servidor real con
- * credenciales de producción — ver docs/pendiente-integracion-pagos-mercadopago.md.
- *
- * `user_create`/`created_by` de todo lo creado apunta al usuario que ejecuta el alta, nunca
- * al dueño nuevo — quien registra la empresa acá no es el dueño.
+ * Alta de primaria: crea dueño activo, empresa en 'P' y suscripción PENDING, y envía el link de pago.
+ * Alta de hermana: la vincula a la suscripción y al dueño del grupo.
  */
 export const register = async (payload: RegisterCompanyInput, user: AuthenticatedUser) => {
     const { company, owner, plan: planInput } = payload;
@@ -151,7 +137,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             role_id: superAdminRole!.role_id,
             tenant_id: tenantId,
             public_id: ownerPublicId,
-            is_enabled: false,
+            is_enabled: true,
             country_id: owner.country_id,
             date_birth: owner.date_birth || null,
             gender: null,
@@ -213,8 +199,8 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             status: 'PENDING',
             billing_period: planInput!.billing_period,
             gateway: 'MERCADOPAGO',
-            mp_payment_id: null,
-            mp_payer_email: null,
+            gateway_payment_id: null,
+            gateway_payer_email: null,
             current_period_start: null,
             current_period_end: null,
             cancel_at_period_end: false,

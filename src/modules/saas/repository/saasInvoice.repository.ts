@@ -1,5 +1,15 @@
 import type { CreationAttributes, Transaction } from 'sequelize';
 import { SaaSInvoice } from '../database/models';
+import { toSequelizePagination } from '../../../shared/utils/paginate';
+import type { PaginationQuery } from '../../../shared/types/pagination';
+
+export const findAllBySubscriptionId = async (subscriptionId: number, query: PaginationQuery) => {
+    return SaaSInvoice.findAndCountAll({
+        where: { subscription_id: subscriptionId },
+        order: [['period_start', 'DESC'], ['invoice_id', 'DESC']],
+        ...toSequelizePagination(query),
+    });
+};
 
 export const findByGatewayInvoiceId = async (gatewayInvoiceId: string, transaction?: Transaction) => {
     return SaaSInvoice.findOne({ where: { gateway_invoice_id: gatewayInvoiceId }, transaction });

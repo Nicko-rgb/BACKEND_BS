@@ -1,14 +1,5 @@
-/**
- * Conteos de uso que consume el DTO de cupos. Los arma `planLimits.service.getPlanUsage`
- * con los mismos conteos que valida `assertPlanLimit`, así la barra del panel y el guard
- * de creación nunca pueden discrepar.
- */
-export interface PlanUsageCounts {
-    subsidiaries: number;
-    users: number;
-    spaces: number;
-    invoicesMonthly: number;
-}
+import type { SaaSSubscription } from '../database/models';
+import type { Company } from '../../companys/database/models';
 
 export interface PlanUsageCompanyRecord {
     companyId: number;
@@ -27,5 +18,14 @@ export interface PlanUsageBranchRecord {
 
 export interface CompanyUsageCounts extends PlanUsageCompanyRecord {
     users: number;
+    // Total de sucursales de la empresa, incluidas las que el usuario no ve.
+    subsidiaries: number;
     branches: PlanUsageBranchRecord[];
+}
+
+export interface TenantPlanUsage {
+    subscription: SaaSSubscription;
+    primaryCompany: Company;
+    companiesCount: number;
+    companyUsage: CompanyUsageCounts[];
 }

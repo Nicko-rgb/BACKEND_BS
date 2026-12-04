@@ -65,7 +65,7 @@ export const createPaymentLink = async (
         throw new BadRequestError('MercadoPago no devolvió un link de pago válido.');
     }
 
-    await SaaSSubscriptionRepository.update(subscription, { mp_preapproval_id: response.id, mp_payer_email: mpPayerEmail });
+    await SaaSSubscriptionRepository.update(subscription, { gateway_subscription_id: response.id, gateway_payer_email: mpPayerEmail });
 
     return response.init_point;
 };

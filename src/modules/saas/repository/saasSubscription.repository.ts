@@ -86,6 +86,19 @@ export const findByCompanyId = async (companyId: number, transaction?: Transacti
     return membership?.subscription ?? null;
 };
 
+// Suscripción del tenant, con su plan y la empresa titular.
+export const findByTenantId = async (tenantId: string) => {
+    const membership = await SaaSSubscriptionCompany.findOne({
+        where: { is_primary: true },
+        include: [
+            { association: 'company', attributes: ['company_id', 'public_id', 'name'], where: { tenant_id: tenantId }, required: true },
+            { association: 'subscription', required: true, include: [{ association: 'plan' }] },
+        ],
+    });
+
+    return membership ? { subscription: membership.subscription!, primaryCompany: membership.company! } : null;
+};
+
 // Empresa titular de una suscripción. Los identificadores internos se filtran en el DTO.
 export const findPrimaryCompany = async (subscriptionId: number, transaction?: Transaction) => {
     const row = await SaaSSubscriptionCompany.findOne({
@@ -147,7 +160,7 @@ export const expireEffectiveSubscriptions = async (graceDays: number, now = new 
 // Suscripción por su Preapproval de MercadoPago, con su plan y las empresas que cubre.
 export const findByPreapprovalId = async (preapprovalId: string) => {
     return SaaSSubscription.findOne({
-        where: { mp_preapproval_id: preapprovalId },
+        where: { gateway_subscription_id: preapprovalId },
         include: [{ association: 'plan' }, { association: 'subscriptionCompanies' }],
     });
 };
