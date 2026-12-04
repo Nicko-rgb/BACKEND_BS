@@ -4,6 +4,8 @@ import sequelize from '../../../config/db';
 import logger from '../../../config/logger';
 import * as CompanyRepository from '../repository/company.repository';
 import * as SaaSSubscriptionRepository from '../../saas/repository/saasSubscription.repository';
+import * as SaaSPlanRepository from '../../saas/repository/saasPlan.repository';
+import * as SaaSCheckoutService from '../../saas/service/saasCheckout.service';
 import { resolveRegistrationCoverage } from './companyRegistrationScope.service';
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
@@ -15,7 +17,8 @@ import * as RoleRepository from '../../system/repository/role.repository';
 import { hasFullCompanyAccess, assertEntityAccess, findAccessibleEntityIds } from '../../../shared/utils/accessScope';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
-import type { RegisterCompanyInput, UpdateCompanyInput, ListCompaniesQuery } from '../interfaces/company.interface';
+import type { PaymentLinkResult, RegisterCompanyInput, UpdateCompanyInput, ListCompaniesQuery } from '../interfaces/company.interface';
+import type { Company } from '../database/models';
 
 /**
  * Empresas principales, paginado, con su dueño (resuelto por include en el repository) y su
@@ -36,6 +39,12 @@ export const list = async (query: ListCompaniesQuery, user: AuthenticatedUser) =
     return { rows, count, plans };
 };
 
+// Adjunta el dueño del tenant — declarado solo en la empresa primaria.
+const withOwner = async (company: Company) => {
+    company.owner = (await CompanyRepository.findOwnerByTenantId(company.tenant_id))?.owner;
+    return company;
+};
+
 /**
  * Detalle de una empresa por `public_id` (lo único expuesto en URLs — nunca `company_id`
  * ni `tenant_id`). Mismo criterio de alcance que `list`: `system` entra a cualquiera,
@@ -48,7 +57,7 @@ export const getByPublicId = async (publicId: string, user: AuthenticatedUser) =
 
     await assertEntityAccess(user, Number(company.company_id));
 
-    return company;
+    return withOwner(company);
 };
 
 /**
@@ -80,7 +89,7 @@ export const updateByPublicId = async (publicId: string, data: UpdateCompanyInpu
     await CompanyRepository.update(company, { ...data, user_update: user.user_id });
 
     const updated = await CompanyRepository.findByPublicId(publicId);
-    return updated!;
+    return withOwner(updated!);
 };
 
 /**
@@ -126,7 +135,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
     const ownerPublicId = idPublicId();
     const hashedPassword = owner ? await bcrypt.hash(owner.password, 10) : null;
 
-    const { newCompany, newUser, coverage } = await sequelize.transaction(async (transaction) => {
+    const { newCompany, newUser, coverage, subscription } = await sequelize.transaction(async (transaction) => {
         const coverage = await resolveRegistrationCoverage(payload, user, transaction);
         const { tenantId } = coverage;
         const isPrimary = coverage.subscriptionId === null;
@@ -142,7 +151,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             role_id: superAdminRole!.role_id,
             tenant_id: tenantId,
             public_id: ownerPublicId,
-            is_enabled: true,
+            is_enabled: false,
             country_id: owner.country_id,
             date_birth: owner.date_birth || null,
             gender: null,
@@ -182,7 +191,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             latitude: null,
             longitude: null,
             description: null,
-            is_enabled: 'A',
+            is_enabled: isPrimary ? 'P' : 'A',
             // Dueño único del tenant, declarado solo en la empresa primaria.
             owner_user_id: isPrimary ? Number(newUser.user_id) : null,
             user_create: user.user_id,
@@ -198,24 +207,24 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
             created_by: user.user_id,
         }, transaction);
 
-        const subscriptionId = coverage.subscriptionId ?? (await SaaSSubscriptionRepository.create({
+        const subscription = isPrimary ? await SaaSSubscriptionRepository.create({
             plan_id: coverage.planId,
             public_id: idPublicId(),
-            status: 'ACTIVE',
-            is_effective: true,
+            status: 'PENDING',
             billing_period: planInput!.billing_period,
-            gateway: 'MANUAL',
+            gateway: 'MERCADOPAGO',
             mp_payment_id: null,
             mp_payer_email: null,
             current_period_start: null,
             current_period_end: null,
             cancel_at_period_end: false,
             lead_uuid: null,
-        }, transaction)).subscription_id;
+        }, transaction) : null;
 
+        const subscriptionId = subscription ? Number(subscription.subscription_id) : coverage.subscriptionId!;
         await SaaSSubscriptionRepository.linkToCompany(subscriptionId, newCompany.company_id, isPrimary, transaction);
 
-        return { newCompany, newUser, coverage };
+        return { newCompany, newUser, coverage, subscription };
     });
 
     // Recarga con el include de dueño (findByIdWithOwner) para poder armar el mismo DTO que
@@ -223,21 +232,35 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
     const companyWithOwner = await CompanyRepository.findByIdWithOwner(newCompany.company_id);
     const plans = await SaaSSubscriptionRepository.findPlansByCompanyIds([newCompany.company_id]);
 
-    // Fuera de la transacción — un fallo del email no debe revertir el alta, ya está activa.
-    try {
-        await notify(NotificationEvents.COMPANY_REGISTERED, '[Company]', {
-            ownerId: newUser.user_id,
-            ownerEmail: newUser.email ?? '',
-            ownerName: `${newUser.first_name} ${newUser.last_name}`,
-            companyId: newCompany.company_id,
-            companyName: company.name,
-            planName: coverage.planName,
-            tenantId: coverage.tenantId,
-            createdBy: user.user_id,
-        });
-    } catch (err) {
-        logger.error(`[CompanyService.register] No se pudo enviar el email de bienvenida para la empresa ${newCompany.company_id}`, { error: err });
+    const ownerData = {
+        ownerId: Number(newUser.user_id),
+        ownerEmail: newUser.email ?? '',
+        ownerName: `${newUser.first_name} ${newUser.last_name}`,
+        companyId: Number(newCompany.company_id),
+        companyName: company.name,
+        planName: coverage.planName,
+        tenantId: coverage.tenantId,
+        createdBy: user.user_id,
+    };
+
+    // Fuera de la transacción: un fallo de MercadoPago o del email no revierte el alta.
+    let paymentLink: PaymentLinkResult = null;
+    if (subscription) {
+        try {
+            const plan = await SaaSPlanRepository.findById(coverage.planId);
+            const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, planInput!.billing_period, ownerData.ownerEmail, country);
+            paymentLink = await notify(NotificationEvents.COMPANY_PENDING_PAYMENT, '[Company]', { ...ownerData, paymentUrl }) ? 'SENT' : 'FAILED';
+        } catch (err) {
+            paymentLink = 'FAILED';
+            logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });
+        }
+    } else {
+        try {
+            await notify(NotificationEvents.COMPANY_REGISTERED, '[Company]', ownerData);
+        } catch (err) {
+            logger.error(`[CompanyService.register] No se pudo enviar el email de bienvenida para la empresa ${newCompany.company_id}`, { error: err });
+        }
     }
 
-    return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null };
+    return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink };
 };

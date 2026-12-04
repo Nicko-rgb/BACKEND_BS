@@ -1,15 +1,19 @@
 import type { Request, Response } from 'express';
 import * as UserPermissionService from '../service/userPermission.service';
+import { toAssignablePermissionDto, toUserPermissionsDto } from '../dto/userPermission.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 
-// Keys del set efectivo de permisos de un usuario — por public_id
-export const getByUserId = async (req: Request, res: Response) => {
-    const keys = await UserPermissionService.getKeysByUserId(String(req.params.publicId), req.user!);
-    return ApiResponse.ok(res, keys, 'Permisos del usuario obtenidos exitosamente');
+export const listAssignablePermissions = async (req: Request, res: Response) => {
+    const permissions = await UserPermissionService.listAssignable(req.user!);
+    return ApiResponse.ok(res, permissions.map(toAssignablePermissionDto), 'Permisos asignables obtenidos exitosamente');
 };
 
-// Reemplaza el set completo de permisos de un usuario
-export const update = async (req: Request, res: Response) => {
-    const keys = await UserPermissionService.replaceForUser(String(req.params.publicId), req.validatedData.permission_keys, req.user!);
-    return ApiResponse.ok(res, keys, 'Permisos actualizados exitosamente');
+export const getUserPermissions = async (req: Request, res: Response) => {
+    const keys = await UserPermissionService.getKeys(String(req.params.userPublicId), req.user!);
+    return ApiResponse.ok(res, toUserPermissionsDto(keys), 'Permisos del usuario obtenidos exitosamente');
+};
+
+export const replaceUserPermissions = async (req: Request, res: Response) => {
+    const keys = await UserPermissionService.replaceKeys(String(req.params.userPublicId), req.validatedData.keys, req.user!);
+    return ApiResponse.ok(res, toUserPermissionsDto(keys), 'Permisos del usuario actualizados exitosamente');
 };

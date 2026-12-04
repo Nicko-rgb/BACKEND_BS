@@ -34,6 +34,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
         'space.edit',
 
         // Usuarios dentro de su empresa
+        'user.view',
         'user.client_manage',
 
         // Reservas
@@ -75,9 +76,13 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
         'space.media_manage',
 
         // Usuarios dentro de su empresa
+        'user.view',
+        'user.create',
+        'user.edit',
         'user.employee_manage',
         'user.administrator_manage',
         'user.client_manage',
+        'user.permission_manage',
 
         // Reservas
         'booking.create',
@@ -120,6 +125,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
         'space.media_manage',
 
         // Usuarios dentro de su empresa
+        'user.view',
+        'user.create',
+        'user.edit',
+        'user.delete',
         'user.employee_manage',
         'user.administrator_manage',
         'user.client_manage',

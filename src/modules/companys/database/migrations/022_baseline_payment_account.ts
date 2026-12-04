@@ -63,7 +63,7 @@ const migration: MigrationFile = {
         }, { transaction });
 
         await queryInterface.addIndex('dsg_bss_payment_account', ['sucursal_id'], { transaction, name: 'idx_payment_account_sucursal' });
-        await queryInterface.addIndex('dsg_bss_payment_account', ['sucursal_id', 'payment_type_id'], { transaction, name: 'idx_payment_account_sucursal_type' });
+        await queryInterface.addIndex('dsg_bss_payment_account', ['sucursal_id', 'payment_type_id'], { transaction, unique: true, name: 'unique_payment_account_sucursal_type' });
     },
 
     async down(queryInterface, _sequelize, transaction) {

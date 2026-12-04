@@ -10,7 +10,7 @@ import sequelize from '../../../config/db';
  * Son las dos fuentes de verdad del alcance (sin herencia por rol ni por tenant);
  * el dueño del tenant se declara en `dsg_bss_company.owner_user_id`, no acá.
  * Viven en un solo repositorio porque ambas responden a la misma operación:
- * asignar, revocar y resolver el conjunto de entidades al que llega un usuario.
+ * asignar y resolver el conjunto de entidades al que llega un usuario.
  */
 
 // ── Asignaciones ──────────────────────────────────────────────────────────────
@@ -25,24 +25,35 @@ export const createSucursal = async (data: CreationAttributes<UserSucursal>, tra
     return UserSucursal.create(data, { transaction });
 };
 
-/**
- * Reemplaza las asignaciones (empresas y sucursales) de un usuario. Con `scopeEntityIds` solo toca
- * las que están dentro de ese alcance — las de fuera quedan intactas.
- */
-export const replaceAssignments = async (
+// Asigna un usuario a varias empresas raíz y sucursales.
+export const assignEntities = async (
     userId: number,
-    rows: { companies: CreationAttributes<UserCompany>[]; sucursales: CreationAttributes<UserSucursal>[] },
-    scopeEntityIds: number[] | undefined,
+    tenantId: string,
+    entities: { entityId: number; isBranch: boolean }[],
+    createdBy: number,
     transaction: Transaction,
 ) => {
-    const inScope = (column: 'company_id' | 'sucursal_id') => (scopeEntityIds ? { [column]: { [Op.in]: scopeEntityIds } } : {});
+    const base = { user_id: userId, tenant_id: tenantId, created_by: createdBy };
     await Promise.all([
-        UserCompany.destroy({ where: { user_id: userId, ...inScope('company_id') }, transaction }),
-        UserSucursal.destroy({ where: { user_id: userId, ...inScope('sucursal_id') }, transaction }),
+        UserCompany.bulkCreate(entities.filter((e) => !e.isBranch).map((e) => ({ ...base, company_id: e.entityId })), { transaction }),
+        UserSucursal.bulkCreate(entities.filter((e) => e.isBranch).map((e) => ({ ...base, sucursal_id: e.entityId })), { transaction }),
     ]);
+};
+
+// Quita las asignaciones de un usuario sobre estas entidades.
+export const removeEntities = async (userId: number, entityIds: number[], transaction: Transaction) => {
+    if (entityIds.length === 0) return;
     await Promise.all([
-        rows.companies.length > 0 && UserCompany.bulkCreate(rows.companies, { transaction }),
-        rows.sucursales.length > 0 && UserSucursal.bulkCreate(rows.sucursales, { transaction }),
+        UserCompany.destroy({ where: { user_id: userId, company_id: { [Op.in]: entityIds } }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId, sucursal_id: { [Op.in]: entityIds } }, transaction }),
+    ]);
+};
+
+// Quita todas las asignaciones de un usuario.
+export const removeAllByUserId = async (userId: number, transaction: Transaction) => {
+    await Promise.all([
+        UserCompany.destroy({ where: { user_id: userId }, transaction }),
+        UserSucursal.destroy({ where: { user_id: userId }, transaction }),
     ]);
 };
 
@@ -78,17 +89,51 @@ export const hasEntityAssignment = async (userId: number, entityId: number, tran
     return row?.has_access === true;
 };
 
-// Asignaciones (usuario ↔ entidad) de una empresa y sus sucursales — empresa desde user_company, sucursal desde user_sucursal.
-export const findByEntityIds = async (entityIds: number[]): Promise<{ entityId: number; userId: number }[]> => {
+// Ids de los usuarios con asignación en alguna de estas entidades.
+export const findUserIdsByEntityIds = async (entityIds: number[]): Promise<number[]> => {
     if (entityIds.length === 0) return [];
 
     const [companies, sucursales] = await Promise.all([
-        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'company_id'] }),
-        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id', 'sucursal_id'] }),
+        UserCompany.findAll({ where: { company_id: { [Op.in]: entityIds } }, attributes: ['user_id'] }),
+        UserSucursal.findAll({ where: { sucursal_id: { [Op.in]: entityIds } }, attributes: ['user_id'] }),
+    ]);
+
+    return [...new Set([...companies, ...sucursales].map((row) => Number(row.user_id)))];
+};
+
+/**
+ * Usuarios distintos asignados a cada empresa raíz o a alguna de sus sucursales — cupo `maxUsers`.
+ * Un usuario sin asignaciones no cuenta en ninguna empresa.
+ */
+export const countUsersByRootIds = async (rootIds: number[], transaction?: Transaction): Promise<Map<number, number>> => {
+    if (rootIds.length === 0) return new Map();
+
+    const rows = await sequelize.query<{ rootId: string; total: number }>(`
+        SELECT root_id AS "rootId", COUNT(DISTINCT user_id)::integer AS total
+        FROM (
+            SELECT uc.company_id AS root_id, uc.user_id
+            FROM dsg_bss_user_company uc
+            WHERE uc.company_id IN (:rootIds)
+            UNION ALL
+            SELECT c.parent_company_id AS root_id, us.user_id
+            FROM dsg_bss_user_sucursal us
+            JOIN dsg_bss_company c ON c.company_id = us.sucursal_id
+            WHERE c.parent_company_id IN (:rootIds)
+        ) assigned
+        GROUP BY root_id`, { replacements: { rootIds }, type: QueryTypes.SELECT, transaction });
+
+    return new Map(rows.map((row) => [Number(row.rootId), row.total]));
+};
+
+// Filas de un usuario en user_company y user_sucursal, con su fecha de asignación.
+export const findByUserId = async (userId: number): Promise<{ entityId: number; assignedAt: Date }[]> => {
+    const [companies, sucursales] = await Promise.all([
+        UserCompany.findAll({ where: { user_id: userId }, attributes: ['company_id', 'created_at'] }),
+        UserSucursal.findAll({ where: { user_id: userId }, attributes: ['sucursal_id', 'created_at'] }),
     ]);
 
     return [
-        ...companies.map((row) => ({ entityId: Number(row.company_id), userId: Number(row.user_id) })),
-        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), userId: Number(row.user_id) })),
+        ...companies.map((row) => ({ entityId: Number(row.company_id), assignedAt: row.created_at })),
+        ...sucursales.map((row) => ({ entityId: Number(row.sucursal_id), assignedAt: row.created_at })),
     ];
 };

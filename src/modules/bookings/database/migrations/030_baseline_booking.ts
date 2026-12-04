@@ -70,6 +70,17 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_booking', ['user_id'], { transaction, name: 'idx_booking_user' });
         await queryInterface.addIndex('dsg_bss_booking', ['payment_id'], { transaction, name: 'idx_booking_payment' });
 
+        // Libro de pagos: cada movimiento de dinero apunta a su reserva.
+        await queryInterface.addColumn('dsg_bss_payment_booking', 'booking_id', {
+            type: DataTypes.BIGINT,
+            allowNull: true,
+            references: { model: 'dsg_bss_booking', key: 'booking_id' },
+            onUpdate: 'CASCADE',
+            onDelete: 'CASCADE',
+            comment: 'Reserva a la que pertenece este movimiento de dinero'
+        }, { transaction });
+        await queryInterface.addIndex('dsg_bss_payment_booking', ['booking_id'], { transaction, name: 'idx_payment_booking_booking' });
+
         // Barrera anti doble-reserva a nivel de BD — requiere btree_gist para combinar
         // columnas escalares (=) con rangos (&&) en el mismo índice EXCLUDE ─────────────
         await sequelize.query(`CREATE EXTENSION IF NOT EXISTS btree_gist`, { transaction });
@@ -90,6 +101,7 @@ const migration: MigrationFile = {
     },
 
     async down(queryInterface, _sequelize, transaction) {
+        await queryInterface.removeColumn('dsg_bss_payment_booking', 'booking_id', { transaction });
         await queryInterface.dropTable('dsg_bss_booking', { transaction });
     }
 };

@@ -34,11 +34,17 @@ export const updateByPublicId = async (req: Request, res: Response) => {
 };
 
 // Alta de primaria (system, suscripción nueva) o hermana (suscripción heredada del árbol).
+const REGISTER_MESSAGES = {
+    SENT: 'Empresa registrada. Se envió el link de pago al correo del dueño.',
+    FAILED: 'Empresa registrada y pendiente de pago, pero no se pudo enviar el link de pago.',
+    NONE: 'Empresa registrada exitosamente',
+};
+
 export const registerCompany = async (req: Request, res: Response) => {
     const data = req.validatedData;
     const user = req.user;
-    const { company, plan } = await CompanyService.register(data, user!);
-    return ApiResponse.created(res, toCompanyListDto(company, plan), 'Empresa registrada exitosamente');
+    const { company, plan, paymentLink } = await CompanyService.register(data, user!);
+    return ApiResponse.created(res, toCompanyListDto(company, plan), REGISTER_MESSAGES[paymentLink ?? 'NONE']);
 };
 
 // Árbol empresa → sucursales → espacios del tenant, con `access` por nodo.

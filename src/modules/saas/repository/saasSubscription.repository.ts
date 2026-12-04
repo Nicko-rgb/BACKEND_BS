@@ -97,12 +97,9 @@ export const findPrimaryCompany = async (subscriptionId: number, transaction?: T
     return row?.company ?? null;
 };
 
-// Crea la suscripción dentro de una transacción — usado por el alta de empresa.
+// Crea la suscripción dentro de una transacción — solo una ACTIVE nace vigente salvo que se indique.
 export const create = async (data: CreationAttributes<SaaSSubscription>, transaction: Transaction) => {
-    // Al crear una suscripción ACTIVE/TRIAL sin vigencia explícita, el valor por
-    // defecto del modelo (false) la bloquearía inmediatamente. Los callers pueden
-    // forzar false para PENDING, CANCELED u otros estados no vigentes.
-    const isEffective = data.is_effective ?? ['ACTIVE', 'TRIAL'].includes(data.status ?? 'TRIAL');
+    const isEffective = data.is_effective ?? data.status === 'ACTIVE';
     return SaaSSubscription.create({ ...data, is_effective: isEffective }, { transaction });
 };
 
@@ -121,27 +118,36 @@ export const update = async (subscription: SaaSSubscription, data: Partial<Infer
     return subscription.update(data, { transaction });
 };
 
-// Una sola sentencia cambia vigencia y estado, también para canceladas con acceso.
-// Sin fecha final no hay vencimiento automático (altas manuales).
-export const expireEffectiveSubscriptions = async (now = new Date()): Promise<number> => {
-    const [count] = await SaaSSubscription.update({ is_effective: false, status: 'PAST_DUE' }, {
+/**
+ * Quita la vigencia a las suscripciones cuyo período terminó. Las de MercadoPago activas o con
+ * cobro rechazado esperan `graceDays` mientras la pasarela reintenta; las canceladas, al terminar el período.
+ */
+export const expireEffectiveSubscriptions = async (graceDays: number, now = new Date()): Promise<number> => {
+    const graceLimit = new Date(now);
+    graceLimit.setDate(graceLimit.getDate() - graceDays);
+    const isRecurring = { gateway: 'MERCADOPAGO', status: { [Op.in]: ['ACTIVE', 'PAST_DUE'] } };
+
+    const [canceled] = await SaaSSubscription.update({ is_effective: false }, {
+        where: { is_effective: true, status: 'CANCELED', current_period_end: { [Op.lte]: now } },
+    });
+    const [recurring] = await SaaSSubscription.update({ is_effective: false, status: 'PAST_DUE' }, {
+        where: { is_effective: true, ...isRecurring, current_period_end: { [Op.lte]: graceLimit } },
+    });
+    const [manual] = await SaaSSubscription.update({ is_effective: false, status: 'PAST_DUE' }, {
         where: {
             is_effective: true,
+            gateway: { [Op.ne]: 'MERCADOPAGO' },
+            status: { [Op.ne]: 'CANCELED' },
             current_period_end: { [Op.lte]: now },
         },
     });
-    return count;
+    return canceled + recurring + manual;
 };
 
-/**
- * Suscripción PENDING por su Preapproval de MercadoPago, con la empresa que cubre (vía la
- * tabla puente) — usada por el webhook para saber qué empresa activar cuando MercadoPago
- * confirma la autorización. Solo trae PENDING: una vez activada, un reenvío del mismo
- * webhook no la vuelve a encontrar y el evento se ignora (idempotencia).
- */
-export const findPendingByPreapprovalId = async (preapprovalId: string) => {
+// Suscripción por su Preapproval de MercadoPago, con su plan y las empresas que cubre.
+export const findByPreapprovalId = async (preapprovalId: string) => {
     return SaaSSubscription.findOne({
-        where: { mp_preapproval_id: preapprovalId, status: 'PENDING' },
-        include: [{ association: 'subscriptionCompanies' }],
+        where: { mp_preapproval_id: preapprovalId },
+        include: [{ association: 'plan' }, { association: 'subscriptionCompanies' }],
     });
 };

@@ -31,6 +31,12 @@ const migration: MigrationFile = {
                 onDelete: 'CASCADE'
             },
             tenant_id: { type: DataTypes.UUID, allowNull: false },
+            concept: {
+                type: DataTypes.STRING(20),
+                allowNull: false,
+                defaultValue: 'FULL',
+                comment: 'FULL (pago único) | DEPOSIT (adelanto) | BALANCE (saldo)'
+            },
             amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
             method: { type: DataTypes.ENUM('ONLINE', 'IN_PERSON'), allowNull: false },
             status: {

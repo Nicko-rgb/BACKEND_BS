@@ -65,6 +65,14 @@ const migration: MigrationFile = {
                 type: DataTypes.ENUM('A', 'I', 'P'),
                 allowNull: true
             },
+            owner_user_id: {
+                type: DataTypes.BIGINT,
+                allowNull: true,
+                references: { model: 'dsg_bss_user', key: 'user_id' },
+                onUpdate: 'CASCADE',
+                onDelete: 'SET NULL',
+                comment: 'Dueño del tenant — solo en la empresa primaria'
+            },
             user_create: {
                 type: DataTypes.BIGINT,
                 allowNull: false,
@@ -89,6 +97,11 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_company', ['ubigeo_id'], { transaction, name: 'idx_company_ubigeo_id' });
         await queryInterface.addIndex('dsg_bss_company', ['parent_company_id'], { transaction, name: 'idx_company_parent_company_id' });
         await queryInterface.addIndex('dsg_bss_company', ['status', 'is_enabled'], { transaction, name: 'idx_company_status_enabled' });
+        // Un único dueño por tenant.
+        await sequelize.query(
+            'CREATE UNIQUE INDEX unique_company_tenant_owner ON dsg_bss_company (tenant_id) WHERE owner_user_id IS NOT NULL',
+            { transaction }
+        );
     },
 
     async down(queryInterface, _sequelize, transaction) {

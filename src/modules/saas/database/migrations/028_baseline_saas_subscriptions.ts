@@ -40,8 +40,8 @@ const migration: MigrationFile = {
             status: {
                 type: DataTypes.STRING(30),
                 allowNull: false,
-                defaultValue: 'TRIAL',
-                comment: 'TRIAL, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE'
+                defaultValue: 'PENDING',
+                comment: 'PENDING, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE'
             },
             is_effective: {
                 type: DataTypes.BOOLEAN,

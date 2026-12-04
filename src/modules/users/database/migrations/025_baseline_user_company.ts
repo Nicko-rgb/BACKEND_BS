@@ -1,6 +1,6 @@
 /**
  * Baseline: crear tabla dsg_bss_user_company
- * Relación usuario-empresa con propiedad y tenant. Vive en `users/` porque el
+ * Asignación usuario ↔ empresa raíz, con su tenant. Vive en `users/` porque el
  * modelo UserCompany pertenece a este módulo, aunque su FK depende de
  * dsg_bss_company (creada por `companys`, migración 017 — order: 17, menor
  * al de esta migración, order: 25, así que ya existe cuando corre). La FK
@@ -42,7 +42,6 @@ const migration: MigrationFile = {
                 onUpdate: 'CASCADE',
                 onDelete: 'CASCADE'
             },
-            is_owner: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
             tenant_id: { type: DataTypes.UUID, allowNull: false },
             created_by: {
                 type: DataTypes.BIGINT,
@@ -59,10 +58,6 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_user_company', ['user_id'], { transaction, name: 'idx_user_company_user' });
         await queryInterface.addIndex('dsg_bss_user_company', ['company_id'], { transaction, name: 'idx_user_company_company' });
         await queryInterface.addIndex('dsg_bss_user_company', ['tenant_id'], { transaction, name: 'idx_user_company_tenant' });
-        await queryInterface.addIndex('dsg_bss_user_company', ['tenant_id'], {
-            transaction, unique: true, where: { is_owner: true }, name: 'unique_user_company_tenant_owner'
-        });
-        await sequelize.query('ALTER TABLE dsg_bss_user_company ADD CONSTRAINT owner_membership_active CHECK (NOT is_owner)', { transaction });
     },
 
     async down(queryInterface, _sequelize, transaction) {

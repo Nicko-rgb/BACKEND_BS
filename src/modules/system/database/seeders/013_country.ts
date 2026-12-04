@@ -3,7 +3,7 @@
  * backend anterior (BACKEND_BOOKING/src/modules/system/database/seeders/003_paises.js).
  *
  * Upsert por `iso_country` dentro de una transacción — NUNCA truncate. `dsg_bss_country`
- * es destino de FK de `dsg_bss_user` (country_id, ver 050_migrate_user_tabla) y de
+ * es destino de FK de `dsg_bss_user` (country_id) y de
  * `dsg_bss_company`/`dsg_bss_ubigeo`/`dsg_bss_payment_types`: un TRUNCATE ... CASCADE
  * acá vacía también `dsg_bss_user` y se lleva puesto al usuario system (order 12), que
  * ya quedó marcado como ejecutado en dsg_bss_seed_meta y no se vuelve a crear.

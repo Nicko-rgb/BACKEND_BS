@@ -2,7 +2,7 @@ import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateQuery, validateDTO } from '../../../shared/middlewares/validateDTO';
 import { listPermissionsQuerySchema, createPermissionSchema, updatePermissionSchema } from '../dto/permission.dto';
-import { listAdmin, listModules, listAssignable, create, update, remove } from '../controllers/permission.controller';
+import { listAdmin, listModules, create, update, remove } from '../controllers/permission.controller';
 
 const router = createRouter();
 
@@ -21,14 +21,6 @@ router.get('/permissions', resolveAuthorization('system.full_access'), validateQ
  * @access system
  */
 router.get('/permissions/modules', resolveAuthorization('system.full_access'), listModules);
-
-/**
- * @route GET /api/v2/system/permissions/assignable
- * @desc  Servida dinámica para pickers — system ve todo; el resto solo lo repartible
- *        (ASSIGNABLE_PERMISSION_KEYS). Sin paginar.
- * @access system o gestión de usuarios (mismo set que el picker de users)
- */
-router.get('/permissions/assignable', resolveAuthorization('system.full_access', 'user.administrator_manage', 'user.employee_manage'), listAssignable);
 
 /**
  * @route POST /api/v2/system/permissions

@@ -151,11 +151,6 @@ export const findOwnerUserIdByTenantId = async (tenantId: string, transaction?: 
     return company?.owner_user_id != null ? Number(company.owner_user_id) : null;
 };
 
-// ¿El usuario es dueño de algún tenant? — un dueño por tenant, declarado en la empresa primaria.
-export const isTenantOwner = async (userId: number, transaction?: Transaction): Promise<boolean> => {
-    return (await Company.count({ where: { owner_user_id: userId }, transaction })) > 0;
-};
-
 /**
  * Empresa principal por `public_id` (UUID único por fila, lo único expuesto en URLs —
  * nunca `company_id` ni `tenant_id`). Trae país y ubigeo, sin usuarios ni sucursales.
@@ -204,16 +199,6 @@ export const findRootIdsByTenantId = async (tenantId: string, transaction?: Tran
     return roots.map((root) => Number(root.company_id));
 };
 
-// Empresas y sucursales a asignar, por public_id — identificación interna para armar las filas de acceso.
-export const findAssignableByPublicIds = async (publicIds: string[]) => {
-    if (publicIds.length === 0) return [];
-
-    return Company.findAll({
-        where: { public_id: { [Op.in]: publicIds } },
-        attributes: ['company_id', 'public_id', 'tenant_id', 'parent_company_id'],
-    });
-};
-
 // Empresa o sucursal por id — public_id, nombre y si es sucursal (sin tenant).
 export const findPublicByIds = async (ids: number[]) => {
     if (ids.length === 0) return [];
@@ -245,5 +230,27 @@ export const findBranchTreeNodeByPublicId = async (publicId: string) => {
         where: { public_id: publicId, parent_company_id: { [Op.ne]: null } },
         attributes: ['company_id', 'public_id', 'name', 'status', 'parent_company_id'],
         include: [{ association: 'parentCompany', attributes: ['company_id', 'public_id', 'name'] }],
+    });
+};
+
+// Empresas o sucursales por public_id — id, tenant y padre, para validar asignaciones.
+export const findIdentitiesByPublicIds = async (publicIds: string[]) => {
+    if (publicIds.length === 0) return [];
+
+    return Company.findAll({
+        where: { public_id: { [Op.in]: publicIds } },
+        attributes: ['company_id', 'tenant_id', 'parent_company_id'],
+    });
+};
+
+// Empresas o sucursales por id con su dirección y ubigeo completo.
+export const findLocationsByIds = async (ids: number[]) => {
+    if (ids.length === 0) return [];
+
+    return Company.findAll({
+        where: { company_id: { [Op.in]: ids } },
+        attributes: ['company_id', 'public_id', 'name', 'address', 'country_id', 'parent_company_id'],
+        include: [{ association: 'ubigeo', include: [{ association: 'parent', include: [{ association: 'parent' }] }] }],
+        order: [['name', 'ASC']],
     });
 };
