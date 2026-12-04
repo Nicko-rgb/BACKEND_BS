@@ -32,8 +32,8 @@ export interface EmailEventConfig<P> {
 export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventConfig<NotificationPayloads[E]> }> = {
     [NotificationEvents.COMPANY_PENDING_PAYMENT]: {
         channel: 'EMAIL',
-        notificationType: 'WELCOME',
-        relatedEntityType: 'FACILITY',
+        notificationType: 'PENDING_PAYMENT',
+        relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
         subject: (p) => `Activa tu empresa ${p.companyName} en Booking Sport`,
         html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl }),
@@ -44,7 +44,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
     [NotificationEvents.COMPANY_REGISTERED]: {
         channel: 'EMAIL',
         notificationType: 'WELCOME',
-        relatedEntityType: 'FACILITY',
+        relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
         subject: (p) => `¡Bienvenido a Booking Sport! Tu empresa ${p.companyName} ya está activa`,
         html: (p) => companyRegisteredTemplate({

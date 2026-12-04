@@ -58,10 +58,8 @@ const migration: MigrationFile = {
             sent_at: { type: DataTypes.DATE, allowNull: true },
             scheduled_for: { type: DataTypes.DATE, allowNull: true },
             expires_at: { type: DataTypes.DATE, allowNull: true },
-            related_entity_type: {
-                type: DataTypes.ENUM('BOOKING', 'PAYMENT', 'FACILITY', 'USER', 'SPACE'),
-                allowNull: true
-            },
+            // VARCHAR: los valores válidos los define el tipo RelatedEntityType del modelo.
+            related_entity_type: { type: DataTypes.STRING(50), allowNull: true },
             related_entity_id: { type: DataTypes.BIGINT, allowNull: true },
             action_url: { type: DataTypes.STRING(500), allowNull: true },
             action_text: { type: DataTypes.STRING(100), allowNull: true },

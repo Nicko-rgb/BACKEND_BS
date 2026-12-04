@@ -1,53 +1,57 @@
-import type { CompanyPlanSummary } from '../interfaces/plan.interface';
-import type { CompanyUsageCounts, PlanUsageCounts } from '../interfaces/planUsage.interface';
-import type { Company } from '../../companys/database/models';
-import type { SaaSSubscription } from '../database/models';
+import type { CompanyUsageCounts, TenantPlanUsage } from '../interfaces/planUsage.interface';
+import type { SaaSPlan } from '../database/models';
 import { toSubscriptionDto } from './subscription.dto';
 
 // Uso de un límite — `max` en null cuando el plan lo tiene ilimitado.
 const toLimitUsage = (used: number, max: number | null) => ({ used, max });
 
-export const toPlanUsageDto = (plan: CompanyPlanSummary, primaryCompany: Company | null, usage: PlanUsageCounts) => ({
-    planName: plan.planName,
-    notificationsTier: plan.notificationsTier,
-    primaryCompany: primaryCompany ? {
-        publicId: primaryCompany.public_id,
-        name: primaryCompany.name,
-    } : null,
-    subsidiaries: toLimitUsage(usage.subsidiaries, plan.maxSubsidiaries),
-    users: toLimitUsage(usage.users, plan.maxUsers),
-    spaces: toLimitUsage(usage.spaces, plan.maxSpaces),
-    invoicesMonthly: toLimitUsage(usage.invoicesMonthly, plan.maxInvoicesMonthly),
+const toCompaniesUsage = (plan: SaaSPlan, used: number) => toLimitUsage(used, plan.allows_multi_company ? null : 1);
+
+const toCompanyUsageDto = (plan: SaaSPlan, company: CompanyUsageCounts) => ({
+    publicId: company.publicId,
+    isPrimary: company.isPrimary,
+    users: toLimitUsage(company.users, plan.max_users),
+    subsidiaries: toLimitUsage(company.subsidiaries, plan.max_subsidiaries),
+    branches: company.branches.map((branch) => ({
+        publicId: branch.publicId,
+        spaces: toLimitUsage(branch.spaces, plan.max_spaces),
+        invoicesMonthly: { used: null, max: plan.max_invoices_monthly },
+    })),
 });
 
-export const toPlanUsageOverviewDto = (
-    company: Company,
-    subscription: SaaSSubscription,
-    primaryCompany: Company | null,
-    companiesCount: number,
-    companyUsage: CompanyUsageCounts[],
-) => {
+export const toPlanUsageDto = ({ subscription, companiesCount, companyUsage }: TenantPlanUsage) => {
     const plan = subscription.plan!;
     return {
-        company: { publicId: company.public_id, name: company.name },
+        subscription: {
+            planName: plan.name,
+            planCode: plan.code,
+            status: subscription.status,
+            isEffective: subscription.is_effective === true,
+            billingPeriod: subscription.billing_period,
+            currentPeriodStart: subscription.current_period_start,
+            currentPeriodEnd: subscription.current_period_end,
+            cancelAtPeriodEnd: subscription.cancel_at_period_end,
+        },
+        features: { notificationsTier: plan.notifications_tier, advancedReports: plan.has_advanced_reports },
+        companies: toCompaniesUsage(plan, companiesCount),
+        companyUsage: companyUsage.map((company) => toCompanyUsageDto(plan, company)),
+    };
+};
+
+export const toPlanUsageOverviewDto = ({ subscription, primaryCompany, companiesCount, companyUsage }: TenantPlanUsage) => {
+    const plan = subscription.plan!;
+    return {
+        company: { publicId: primaryCompany.public_id, name: primaryCompany.name },
         subscription: toSubscriptionDto(subscription, primaryCompany),
-        companies: { used: companiesCount, max: plan.allows_multi_company ? null : 1 },
-        companyUsage: companyUsage.map((item) => ({
-            publicId: item.publicId,
-            name: item.name,
-            isPrimary: item.isPrimary,
-            users: toLimitUsage(item.users, plan.max_users),
-            subsidiaries: toLimitUsage(item.branches.length, plan.max_subsidiaries),
-            branches: item.branches.map((branch) => ({
-                publicId: branch.publicId,
-                name: branch.name,
-                spaces: toLimitUsage(branch.spaces, plan.max_spaces),
-                invoicesMonthly: {
-                    used: null,
-                    max: plan.max_invoices_monthly,
-                },
-            })),
-        })),
+        companies: toCompaniesUsage(plan, companiesCount),
+        companyUsage: companyUsage.map((company) => {
+            const usage = toCompanyUsageDto(plan, company);
+            return {
+                ...usage,
+                name: company.name,
+                branches: usage.branches.map((branch, index) => ({ ...branch, name: company.branches[index].name })),
+            };
+        }),
         invoicesTrackingAvailable: false,
         updatedAt: new Date().toISOString(),
     };

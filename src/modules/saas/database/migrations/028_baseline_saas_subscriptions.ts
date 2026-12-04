@@ -69,19 +69,20 @@ const migration: MigrationFile = {
                 defaultValue: 'STRIPE',
                 comment: "'STRIPE' | 'MERCADOPAGO'"
             },
-            mp_payment_id: {
-                type: DataTypes.STRING(100),
-                allowNull: true
-            },
-            mp_preapproval_id: {
+            gateway_payment_id: {
                 type: DataTypes.STRING(100),
                 allowNull: true,
-                comment: 'ID del Preapproval en MercadoPago'
+                comment: 'ID del último pago aprobado en la pasarela'
             },
-            mp_payer_email: {
+            gateway_subscription_id: {
                 type: DataTypes.STRING(100),
                 allowNull: true,
-                comment: 'Email del pagador registrado en MercadoPago'
+                comment: 'ID de la suscripción recurrente en la pasarela'
+            },
+            gateway_payer_email: {
+                type: DataTypes.STRING(100),
+                allowNull: true,
+                comment: 'Email del pagador registrado en la pasarela'
             },
             lead_uuid: {
                 type: DataTypes.UUID,
@@ -101,9 +102,9 @@ const migration: MigrationFile = {
         }, { transaction });
 
         await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['public_id'], { transaction, unique: true, name: 'unique_saas_subscription_public_id' });
-        // Índice para buscar suscripciones MP por preapproval_id (webhook) ───────────
-        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['mp_preapproval_id'], { transaction,
-            name: 'idx_saas_sub_mp_preapproval_id'
+        // El webhook busca la suscripción por su id en la pasarela.
+        await queryInterface.addIndex('dsg_bss_saas_subscriptions', ['gateway_subscription_id'], { transaction,
+            name: 'idx_saas_sub_gateway_subscription_id'
         });
     },
 
