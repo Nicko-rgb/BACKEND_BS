@@ -120,7 +120,7 @@ SaaSInvoice.init({
     gateway_invoice_id: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        comment: 'ID del pago en MercadoPago (mp_payment_id)'
+        comment: 'ID del cobro en la pasarela'
     },
     payer_email: {
         type: DataTypes.STRING(100),

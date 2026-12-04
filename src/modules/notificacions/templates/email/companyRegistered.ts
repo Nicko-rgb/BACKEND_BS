@@ -7,7 +7,7 @@ export interface CompanyRegisteredData {
     adminPanelUrl: string;
 }
 
-// Email de bienvenida — la empresa ya quedó activa (alta directa, sin paso de pago).
+// Email de bienvenida cuando la empresa queda activa.
 export const companyRegisteredTemplate = ({ ownerName, companyName, planName, adminPanelUrl }: CompanyRegisteredData): string => base({
     title: '¡Bienvenido a Booking Sport!',
     content: `
@@ -16,7 +16,7 @@ export const companyRegisteredTemplate = ({ ownerName, companyName, planName, ad
             Tu empresa <strong>${companyName}</strong> ya está activa en Booking Sport, con el plan <strong>${planName}</strong>.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-            Ya podés ingresar al panel administrativo para configurar tus sucursales, tus espacios
+            Desde el panel administrativo puedes configurar tus sucursales y tus espacios,
             y empezar a recibir reservas.
         </p>
         <div style="text-align:center;margin:28px 0;">

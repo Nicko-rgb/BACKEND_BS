@@ -16,10 +16,10 @@ type NotificationType =
     | 'PAYMENT_SUCCESS' | 'PAYMENT_FAILED' | 'PAYMENT_REMINDER'
     | 'FACILITY_UPDATE' | 'PROMOTION' | 'SYSTEM_MAINTENANCE'
     | 'WELCOME' | 'WELCOME_USER' | 'PASSWORD_RESET' | 'ACCOUNT_VERIFICATION' | 'GENERAL'
-    | 'BOOKING_THANK_YOU';
+    | 'BOOKING_THANK_YOU' | 'PENDING_PAYMENT';
 type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 type Channel = 'IN_APP' | 'EMAIL' | 'SMS' | 'PUSH' | 'WHATSAPP';
-type RelatedEntityType = 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'USER' | 'SPACE';
+type RelatedEntityType = 'BOOKING' | 'PAYMENT' | 'FACILITY' | 'USER' | 'SPACE' | 'COMPANY';
 type DeliveryStatus = 'PENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'BOUNCED';
 
 export class Notification extends Model<InferAttributes<Notification>, InferCreationAttributes<Notification>> {
@@ -129,9 +129,9 @@ Notification.init({
         comment: 'Fecha y hora de expiración de la notificación'
     },
     related_entity_type: {
-        type: DataTypes.ENUM('BOOKING', 'PAYMENT', 'FACILITY', 'USER', 'SPACE'),
+        type: DataTypes.STRING(50),
         allowNull: true,
-        comment: 'Tipo de entidad relacionada'
+        comment: 'Tipo de entidad relacionada — valores válidos en el tipo RelatedEntityType'
     },
     related_entity_id: {
         type: DataTypes.BIGINT,

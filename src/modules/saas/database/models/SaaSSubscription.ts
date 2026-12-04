@@ -20,9 +20,9 @@ export class SaaSSubscription extends Model<InferAttributes<SaaSSubscription>, I
     declare is_effective: CreationOptional<boolean>;
     declare billing_period: string | null;
     declare gateway: CreationOptional<string>;
-    declare mp_payment_id: string | null;
-    declare mp_payer_email: string | null;
-    declare mp_preapproval_id: string | null;
+    declare gateway_payment_id: string | null;
+    declare gateway_payer_email: string | null;
+    declare gateway_subscription_id: string | null;
     declare current_period_start: Date | null;
     declare current_period_end: Date | null;
     declare cancel_at_period_end: CreationOptional<boolean>;
@@ -81,22 +81,22 @@ SaaSSubscription.init({
         type: DataTypes.STRING(30),
         allowNull: false,
         defaultValue: 'MERCADOPAGO',
-        comment: "Pasarela activa: 'MERCADOPAGO' | 'STRIPE'"
+        comment: "Pasarela activa: 'MERCADOPAGO' | 'MANUAL'"
     },
-    mp_payment_id: {
+    gateway_payment_id: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        comment: 'ID del pago en MercadoPago (POST /v1/payments)'
+        comment: 'ID del último pago aprobado en la pasarela'
     },
-    mp_payer_email: {
+    gateway_payer_email: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        comment: 'Email del pagador registrado en MercadoPago'
+        comment: 'Email del pagador registrado en la pasarela'
     },
-    mp_preapproval_id: {
+    gateway_subscription_id: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        comment: 'ID del Preapproval (suscripción) de MercadoPago — distinto de mp_payment_id, que es de un cobro suelto'
+        comment: 'ID de la suscripción recurrente en la pasarela'
     },
     current_period_start: {
         type: DataTypes.DATE,

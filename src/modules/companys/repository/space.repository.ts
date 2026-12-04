@@ -70,10 +70,3 @@ export const findSpacesBySucursalIds = async (sucursalIds: number[]) => {
 export const countBySucursalId = async (sucursalId: number, transaction?: Transaction): Promise<number> => {
     return Space.count({ where: { sucursal_id: sucursalId }, transaction });
 };
-
-// Cuántos espacios hay en un conjunto de sucursales — para el medidor de uso
-// del plan (getPlanUsage cuenta raíz + sucursales del grupo).
-export const countBySucursalIds = async (sucursalIds: number[]): Promise<number> => {
-    if (sucursalIds.length === 0) return 0;
-    return Space.count({ where: { sucursal_id: sucursalIds } });
-};

@@ -4,9 +4,9 @@
 ## Flujo
 
 1. `POST /api/v2/companys/register` (empresa primaria) crea la empresa en `'P'`, el dueño
-   inhabilitado y la suscripción en `PENDING` con `gateway: 'MERCADOPAGO'` (`is_effective: false`).
+   activo y la suscripción en `PENDING` con `gateway: 'MERCADOPAGO'` (`is_effective: false`).
 2. Fuera de la transacción, `saasCheckout.service.ts` → `createPaymentLink` crea el Preapproval
-   en MercadoPago con `status: 'pending'` (sin prueba gratis) y guarda `mp_preapproval_id`.
+   en MercadoPago con `status: 'pending'` (sin prueba gratis) y guarda `gateway_subscription_id`.
 3. Al dueño le llega el email `COMPANY_PENDING_PAYMENT` con el link (`init_point`). Si MercadoPago
    o el email fallan, el alta queda pendiente (el reenvío del link está pendiente de construir).
 4. El dueño autoriza su tarjeta; MercadoPago cobra la primera cuota y luego cada período.
@@ -14,7 +14,7 @@
    - `subscription_authorized_payment` → `GET /authorized_payments/{id}`:
      - pago `approved`: factura `SaaSInvoice` (una por cobro, `gateway_invoice_id` único),
        período `debit_date` + 1 o 12 meses, suscripción `ACTIVE` y vigente. Con el primer cobro
-       se habilitan la empresa titular y el dueño, y se envía `COMPANY_REGISTERED`.
+       se activa la empresa titular y se envía `COMPANY_REGISTERED`.
      - pago rechazado (`rejected` / `recycling`): `ACTIVE` → `PAST_DUE`, sigue vigente.
    - `subscription_preapproval` → `GET /preapproval/{id}`: `cancelled` → `CANCELED` con
      `cancel_at_period_end`, sigue vigente hasta `current_period_end`.
@@ -64,7 +64,7 @@ Cosas no obvias que costaron varias vueltas al probar esto en desarrollo:
   - `MP_ACCESS_TOKEN`: credenciales del **Seller Test User** (el token termina en su ID de usuario).
   - `MP_TEST_PAYER_EMAIL`: correo del **Buyer Test User** — el comprador no necesita app propia.
   - El link se abrió en un navegador sin sesión de la cuenta real; el checkout no pidió login,
-    pidió un e-mail al confirmar: va el mismo correo del Buyer (`mp_payer_email`), nunca uno real.
+    pidió un e-mail al confirmar: va el mismo correo del Buyer (`gateway_payer_email`), nunca uno real.
 - **Documento del titular**: el campo DNI de Perú acepta 8 dígitos (`12345678`); el `123456789`
   del panel es genérico. En sandbox el documento no se valida.
 - Los seeders no corren al arrancar el servidor: en una base nueva (Railway) hay que ejecutar

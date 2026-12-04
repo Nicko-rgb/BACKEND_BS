@@ -6,12 +6,25 @@ import { getPlanUsage, getPlanUsageOverview } from '../controllers/planUsage.con
 const router = createRouter();
 
 /**
- * @route GET /api/v2/saas/plan-usage/:companyPublicId
- * @desc  Plan de la empresa, su empresa primaria y cuánto usa de cada límite (sucursales, usuarios, espacios, facturas)
- * @access usuarios con acceso a esa empresa (el alcance lo valida el service)
+ * @route GET /api/v2/saas/plan-usage/:tenantId
+ * @desc  Suscripción del tenant (plan, estado, vigencia y período) y consumo por empresa y sucursal
+ * @access usuarios del tenant, sin permiso específico (el alcance lo valida el service)
  */
-router.get('/:companyPublicId', resolveAuthorization(), validatePublicId('companyPublicId'), getPlanUsage);
+router.get('/:tenantId',
+    resolveAuthorization(),
+    validatePublicId('tenantId'),
+    getPlanUsage
+);
 
-router.get('/:companyPublicId/overview', resolveAuthorization(), validatePublicId('companyPublicId'), getPlanUsageOverview);
+/**
+ * @route GET /api/v2/saas/plan-usage/:tenantId/overview
+ * @desc  Detalle del plan del tenant: precios, características, empresa titular y nombres
+ * @access subscription.view + pertenecer al tenant
+ */
+router.get('/:tenantId/overview',
+    resolveAuthorization('subscription.view'),
+    validatePublicId('tenantId'),
+    getPlanUsageOverview
+);
 
 export default router;
