@@ -26,5 +26,6 @@ export interface PlanUsageBranchRecord {
 }
 
 export interface CompanyUsageCounts extends PlanUsageCompanyRecord {
+    users: number;
     branches: PlanUsageBranchRecord[];
 }

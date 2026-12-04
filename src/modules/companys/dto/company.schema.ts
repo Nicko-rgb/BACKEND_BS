@@ -142,7 +142,7 @@ export const registerCompanySchema = Joi.object({
                 'string.max': 'El número de documento no puede superar 50 caracteres',
                 'any.required': 'El número de documento es requerido',
             }),
-        // String, no Joi.date() — mismo motivo que updateUserSchema: evita el corrimiento de
+        // String, no Joi.date() — evita el corrimiento de
         // un día que introduce la conversión de zona horaria al guardar un DATEONLY.
         date_birth: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('', null)
             .messages({ 'string.pattern.base': 'Formato de fecha inválido, usar YYYY-MM-DD' }),

@@ -3,18 +3,13 @@ import * as UserRepository from '../repository/user.repository';
 import * as UserPermissionRepository from '../repository/userPermission.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
 import { assertCountryAvailable } from './user.service';
-import { ValidationError } from '../../../shared/errors/CustomErrors';
+import { ConflictError, ValidationError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { CreateBookingClientInput } from '../interfaces/userManageBooking.interface';
 
 /**
- * Operaciones de usuario que nacen de una reserva (alta manual desde el
- * calendario admin). Vive separado de `userManage.service.ts` —que administra
- * clientes de forma global— y de `user.service.ts` —autogestión del propio
- * usuario—.
- *
- * No abre transacción propia: siempre corre dentro de la del llamador para que
- * usuario, pago y reserva se confirmen o reviertan juntos.
+ * Alta de cliente desde una reserva manual del calendario admin.
+ * Corre dentro de la transacción del llamador.
  */
 
 /** Alta de cliente sin contraseña ni asignación a empresa/sucursal. */
@@ -36,6 +31,7 @@ export const createBookingClient = async (
     // crea un usuario nuevo ni se modifican sus datos, rol, permisos o credenciales.
     if (email) {
         const existing = await UserRepository.findByEmail(email);
+        if (existing?.deleted_at) throw new ConflictError('Este correo pertenece a un usuario eliminado.');
         if (existing) return { client: existing };
     }
 

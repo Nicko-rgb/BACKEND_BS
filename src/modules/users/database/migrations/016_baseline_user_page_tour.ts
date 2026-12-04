@@ -1,5 +1,5 @@
 /**
- * Migración: crear tabla dsg_bss_user_page_tour
+ * Baseline: crear tabla dsg_bss_user_page_tour
  * Registra si un usuario completó el tour de onboarding por página.
  * PK compuesta (user_id, page_key) — un registro por usuario por página.
  */
@@ -8,7 +8,7 @@ import type { MigrationFile } from '../../../../../scripts/migrationRunner';
 
 const migration: MigrationFile = {
     meta: {
-        description: 'Create dsg_bss_user_page_tour',
+        description: 'Baseline: create dsg_bss_user_page_tour',
         module: 'users',
         order: 16
     },

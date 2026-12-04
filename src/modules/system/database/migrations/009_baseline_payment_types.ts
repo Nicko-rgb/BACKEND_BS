@@ -25,7 +25,8 @@ const migration: MigrationFile = {
             payment_type_id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
             country_id: {
                 type: DataTypes.BIGINT,
-                allowNull: false,
+                allowNull: true,
+                comment: 'NULL = tipo de pago global (ej. efectivo)',
                 references: { model: 'dsg_bss_country', key: 'country_id' },
                 onUpdate: 'CASCADE',
                 onDelete: 'CASCADE'
@@ -51,6 +52,9 @@ const migration: MigrationFile = {
         }, { transaction });
 
         await queryInterface.addIndex('dsg_bss_payment_types', ['country_id', 'code'], { transaction, unique: true, name: 'unique_payment_type_por_country' });
+        await queryInterface.addIndex('dsg_bss_payment_types', ['code'], {
+            transaction, unique: true, where: { country_id: null }, name: 'unique_payment_type_global_code'
+        });
         await queryInterface.addIndex('dsg_bss_payment_types', ['category'], { transaction, name: 'idx_category_payment_type' });
         await queryInterface.addIndex('dsg_bss_payment_types', ['is_enabled'], { transaction, name: 'idx_is_enabled_payment_type' });
     },

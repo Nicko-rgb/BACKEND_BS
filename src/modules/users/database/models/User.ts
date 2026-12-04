@@ -51,6 +51,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
     declare user_create: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
+    declare deleted_at: CreationOptional<Date | null>;
 
     // Asociaciones (poblado por include, no columnas propias) ─────────────────
     declare country?: NonAttribute<Country>;
@@ -62,6 +63,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
     declare pageTours?: NonAttribute<UserPageTour[]>;
     declare media?: NonAttribute<Media[]>;
     declare roleRef?: NonAttribute<Role>;
+    declare creator?: NonAttribute<User>;
 }
 
 User.init({
@@ -210,13 +212,20 @@ User.init({
         allowNull: false,
         defaultValue: DataTypes.NOW,
         comment: 'Fecha de actualización del registro'
+    },
+    deleted_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        comment: 'Fecha de eliminación lógica'
     }
 }, {
     sequelize,
     tableName: 'dsg_bss_user',
     timestamps: true,
+    paranoid: true,
     createdAt: 'created_at',
     updatedAt: 'updated_at',
+    deletedAt: 'deleted_at',
     indexes: [
         // Índice compuesto para login social (proveedor + id externo) ─────────────────
         {

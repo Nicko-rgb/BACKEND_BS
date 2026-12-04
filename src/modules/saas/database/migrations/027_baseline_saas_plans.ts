@@ -45,24 +45,24 @@ const migration: MigrationFile = {
             },
             max_subsidiaries: {
                 type: DataTypes.INTEGER,
-                allowNull: false,
-                comment: 'Límite de sucursales. 999 para ilimitado'
+                allowNull: true,
+                comment: 'Límite de sucursales. NULL = ilimitado'
             },
             max_spaces: {
                 type: DataTypes.INTEGER,
-                allowNull: false,
-                comment: 'Límite de canchas por sucursal. 999 para ilimitado'
+                allowNull: true,
+                comment: 'Límite de canchas por sucursal. NULL = ilimitado'
             },
             max_users: {
                 type: DataTypes.INTEGER,
-                allowNull: false,
-                comment: 'Límite de empleados. 999 para ilimitado'
+                allowNull: true,
+                comment: 'Límite de empleados. NULL = ilimitado'
             },
             max_invoices_monthly: {
                 type: DataTypes.INTEGER,
-                allowNull: false,
+                allowNull: true,
                 defaultValue: 20,
-                comment: 'Límite de facturas electrónicas por mes. 999 para ilimitado'
+                comment: 'Límite de facturas electrónicas por mes. NULL = ilimitado'
             },
             notifications_tier: {
                 type: DataTypes.STRING(20),

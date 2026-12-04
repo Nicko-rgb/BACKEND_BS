@@ -6,7 +6,6 @@ import { NotFoundError, ConflictError } from '../../../shared/errors/CustomError
 import type { Permission } from '../database/models';
 // La constante vive en users pero no importa nada — es pura, sin riesgo de
 // dependencia circular (ver nota en permission.repository.ts).
-import { ASSIGNABLE_PERMISSION_KEYS } from '../constants/assignablePermissions';
 import type { ListPermissionsQuery } from '../interfaces/permission.interface';
 
 /**
@@ -51,13 +50,6 @@ export const listModules = async (): Promise<{ modules: string[]; groups: string
     });
 };
 
-// Servida dinámica para pickers: system ve todo; el resto solo lo repartible
-// (ASSIGNABLE_PERMISSION_KEYS). Sin paginar — los pickers tildan sobre el set completo.
-export const listAssignable = async (isSystem: boolean) => {
-    return cacheUtility.withCache('system:permissions:assignable', { isSystem }, () =>
-        PermissionRepository.findAllOrdered(isSystem ? undefined : [...ASSIGNABLE_PERMISSION_KEYS])
-    );
-};
 
 // ── Crea un permiso nuevo — bloqueado si ya existe uno con la misma key ───
 export const create = async (data: InferCreationAttributes<Permission>) => {

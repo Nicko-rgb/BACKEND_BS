@@ -6,6 +6,8 @@
 import { DataTypes } from 'sequelize';
 import type { MigrationFile } from '../../../../../scripts/migrationRunner';
 
+const GROUP_TABLES = ['dsg_bss_company', 'dsg_bss_user_company', 'dsg_bss_user_sucursal', 'dsg_bss_saas_subscription_company', 'dsg_bss_saas_subscriptions'];
+
 const migration: MigrationFile = {
     meta: {
         description: 'Baseline: create dsg_bss_saas_subscription_company',
@@ -84,10 +86,10 @@ const migration: MigrationFile = {
                 SELECT sc.company_id, sc.subscription_id INTO primary_id, subscription_key
                 FROM dsg_bss_saas_subscription_company sc JOIN dsg_bss_company c ON c.company_id = sc.company_id
                 WHERE c.tenant_id = group_tenant AND sc.is_primary;
-                IF (SELECT COUNT(*) FROM dsg_bss_user_company WHERE tenant_id = group_tenant AND is_owner) <> 1
-                   OR NOT EXISTS (SELECT 1 FROM dsg_bss_user_company WHERE tenant_id = group_tenant
-                                  AND is_owner AND is_active AND company_id = primary_id) THEN
-                    RAISE EXCEPTION 'El grupo debe tener exactamente un dueño asignado a su empresa primaria';
+                IF (SELECT COUNT(*) FROM dsg_bss_company WHERE tenant_id = group_tenant AND owner_user_id IS NOT NULL) <> 1
+                   OR NOT EXISTS (SELECT 1 FROM dsg_bss_company WHERE tenant_id = group_tenant
+                                  AND owner_user_id IS NOT NULL AND company_id = primary_id) THEN
+                    RAISE EXCEPTION 'El grupo debe tener exactamente un dueño declarado en su empresa primaria';
                 END IF;
                 IF EXISTS (
                     SELECT 1 FROM dsg_bss_company c
@@ -108,7 +110,10 @@ const migration: MigrationFile = {
                 IF EXISTS (
                     SELECT 1 FROM dsg_bss_user_company uc JOIN dsg_bss_company c ON c.company_id = uc.company_id
                     WHERE (uc.tenant_id = group_tenant OR c.tenant_id = group_tenant) AND uc.tenant_id <> c.tenant_id
-                ) THEN RAISE EXCEPTION 'La membresía y su empresa deben compartir tenant'; END IF;
+                ) OR EXISTS (
+                    SELECT 1 FROM dsg_bss_user_sucursal us JOIN dsg_bss_company c ON c.company_id = us.sucursal_id
+                    WHERE (us.tenant_id = group_tenant OR c.tenant_id = group_tenant) AND us.tenant_id <> c.tenant_id
+                ) THEN RAISE EXCEPTION 'La membresía y su entidad deben compartir tenant'; END IF;
             END $$;
 
             CREATE FUNCTION validate_subscription_group(subscription_key bigint) RETURNS void LANGUAGE plpgsql AS $$
@@ -125,7 +130,7 @@ const migration: MigrationFile = {
             CREATE FUNCTION check_company_group_integrity() RETURNS trigger LANGUAGE plpgsql AS $$
             DECLARE group_tenant uuid;
             BEGIN
-                IF TG_TABLE_NAME IN ('dsg_bss_company', 'dsg_bss_user_company') THEN
+                IF TG_TABLE_NAME IN ('dsg_bss_company', 'dsg_bss_user_company', 'dsg_bss_user_sucursal') THEN
                     IF TG_OP <> 'INSERT' THEN PERFORM validate_company_group(OLD.tenant_id); END IF;
                     IF TG_OP <> 'DELETE' THEN PERFORM validate_company_group(NEW.tenant_id); END IF;
                 ELSE
@@ -148,7 +153,7 @@ const migration: MigrationFile = {
             END $$;
 
         `, { transaction });
-        for (const table of ['dsg_bss_company', 'dsg_bss_user_company', 'dsg_bss_saas_subscription_company', 'dsg_bss_saas_subscriptions']) {
+        for (const table of GROUP_TABLES) {
             await sequelize.query(`CREATE CONSTRAINT TRIGGER check_company_group_integrity
                 AFTER INSERT OR UPDATE OR DELETE ON ${table}
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_company_group_integrity()`, { transaction });
@@ -156,7 +161,7 @@ const migration: MigrationFile = {
     },
 
     async down(queryInterface, sequelize, transaction) {
-        for (const table of ['dsg_bss_company', 'dsg_bss_user_company', 'dsg_bss_saas_subscription_company', 'dsg_bss_saas_subscriptions']) {
+        for (const table of GROUP_TABLES) {
             await sequelize.query(`DROP TRIGGER check_company_group_integrity ON ${table}`, { transaction });
         }
         await sequelize.query(`DROP FUNCTION check_company_group_integrity();

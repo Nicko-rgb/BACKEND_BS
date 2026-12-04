@@ -4,8 +4,6 @@ import * as RolePermissionRepository from '../repository/rolePermission.reposito
 import * as PermissionRepository from '../repository/permission.repository';
 import { invalidateRoleAuthCache, invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
 import { countReferences } from '../../../shared/utils/checkReferences';
-import { canAssignRole } from '../../../shared/utils/roleHierarchy';
-import type { AuthenticatedUser } from '../../../shared/types/auth';
 import { NotFoundError, ConflictError, ValidationError } from '../../../shared/errors/CustomErrors';
 import type { Role } from '../database/models';
 
@@ -14,8 +12,7 @@ import type { Role } from '../database/models';
 // momento dado no tengan ningún usuario asignado.
 const RESERVED_ROLE_KEYS = ['cliente', 'empleado', 'administrador', 'super_admin', 'system'];
 
-// Alcance total y bypass de permisos — exclusivos del rol `system` (que solo otro system asigna,
-// ver users/service/userManage.service.ts). Ningún otro rol puede recibirlos desde System > Roles.
+// Alcance total, exclusivo del rol `system`.
 const SYSTEM_SCOPE_LEVEL = 1;
 
 // dsg_bss_user vive en el módulo `users` — `system` no puede importar su modelo sin crear una
@@ -25,14 +22,7 @@ const SYSTEM_SCOPE_LEVEL = 1;
 const USER_REFERENCE_CHECK = [{ table: 'dsg_bss_user', column: 'role_id' }];
 
 // Catálogo completo de roles — chico, sin paginar.
-// Catálogo completo para system (incluye roles creados desde System > Roles); para el resto, solo
-// los roles que puede asignar.
-export const listAll = async (user: AuthenticatedUser) => {
-    const roles = await RoleRepository.findAll();
-    if (user.permissions.includes('system.full_access')) return roles;
-
-    return roles.filter((role) => canAssignRole(user, role));
-};
+export const listAll = async () => RoleRepository.findAll();
 
 export const getById = async (id: number) => {
     const role = await RoleRepository.findById(id);

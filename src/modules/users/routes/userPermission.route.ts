@@ -1,32 +1,42 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId } from '../../../shared/middlewares/validateDTO';
-import { updateUserPermissionsSchema } from '../dto/userPermission.schema';
-import { getByUserId, update } from '../controllers/userPermission.controller';
+import { replaceUserPermissionsSchema } from '../dto/usersManage.schema';
+import { getUserPermissions, listAssignablePermissions, replaceUserPermissions } from '../controllers/userPermission.controller';
 
 const router = createRouter();
 
 /**
- * @route GET /api/v2/users/:publicId/permissions
- * @desc  Keys del set efectivo de permisos de un usuario
- * @access con user.permission_manage (sobre usuarios de su alcance; system bypasea)
+ * @route GET /api/v2/users/permissions/assignable
+ * @desc  Catálogo del picker de permisos — system todo; el resto solo ASSIGNABLE_PERMISSION_KEYS
+ * @access user.permission_manage
  */
-router.get('/:publicId/permissions',
+router.get('/permissions/assignable',
     resolveAuthorization('user.permission_manage'),
-    validatePublicId('publicId'),
-    getByUserId
+    listAssignablePermissions
 );
 
 /**
- * @route PUT /api/v2/users/:publicId/permissions
- * @desc  Reemplaza el set completo de permisos de un usuario
- * @access con user.permission_manage (sobre usuarios de su alcance; system bypasea)
+ * @route GET /api/v2/users/:userPublicId/permissions
+ * @desc  Keys de los permisos actuales del usuario
+ * @access user.permission_manage
  */
-router.put('/:publicId/permissions',
+router.get('/:userPublicId/permissions',
     resolveAuthorization('user.permission_manage'),
-    validatePublicId('publicId'),
-    validateDTO(updateUserPermissionsSchema),
-    update
+    validatePublicId('userPublicId'),
+    getUserPermissions
+);
+
+/**
+ * @route PUT /api/v2/users/:userPublicId/permissions
+ * @desc  Reemplaza los permisos del usuario — un no-system solo dentro de ASSIGNABLE_PERMISSION_KEYS
+ * @access user.permission_manage
+ */
+router.put('/:userPublicId/permissions',
+    resolveAuthorization('user.permission_manage'),
+    validatePublicId('userPublicId'),
+    validateDTO(replaceUserPermissionsSchema),
+    replaceUserPermissions
 );
 
 export default router;
