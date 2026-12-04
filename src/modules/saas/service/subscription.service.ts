@@ -1,7 +1,8 @@
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
 import { assertEntityAccess } from '../../../shared/utils/accessScope';
-import { NotFoundError } from '../../../shared/errors/CustomErrors';
+import { BadRequestError, NotFoundError } from '../../../shared/errors/CustomErrors';
+import { syncSubscription } from './saasWebhook.service';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 
 /**
@@ -29,4 +30,13 @@ export const getSubscription = async (companyPublicId: string, user: Authenticat
     const primaryCompany = await SaaSSubscriptionRepository.findPrimaryCompany(subscription.subscription_id);
 
     return { subscription, primaryCompany };
+};
+
+// Vuelve a leer de MercadoPago los cobros y el estado de la suscripción de la empresa.
+export const syncWithGateway = async (companyPublicId: string, user: AuthenticatedUser) => {
+    const { subscription } = await getSubscription(companyPublicId, user);
+    if (!subscription.mp_preapproval_id) throw new BadRequestError('La suscripción no está vinculada a MercadoPago.');
+
+    await syncSubscription(subscription.mp_preapproval_id);
+    return getSubscription(companyPublicId, user);
 };

@@ -1,6 +1,6 @@
 import { WebhookSignatureValidator, InvalidWebhookSignatureError } from 'mercadopago';
 import sequelize from '../../../config/db';
-import { PreApproval, client as mpClient, getAuthorizedPayment } from '../../../config/mercadopago';
+import { PreApproval, client as mpClient, getAuthorizedPayment, searchAuthorizedPayments } from '../../../config/mercadopago';
 import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
@@ -9,7 +9,7 @@ import * as UserRepository from '../../users/repository/user.repository';
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
-import { UnauthorizedError } from '../../../shared/errors/CustomErrors';
+import { NotFoundError, UnauthorizedError } from '../../../shared/errors/CustomErrors';
 import logger from '../../../config/logger';
 import { readErrorProp } from '../../../shared/errors/errorUtils';
 import type { Transaction } from 'sequelize';
@@ -21,31 +21,6 @@ const addBillingPeriod = (start: Date, billingPeriod: string | null): Date => {
     const end = new Date(start);
     end.setMonth(end.getMonth() + (billingPeriod === 'yearly' ? 12 : 1));
     return end;
-};
-
-// Sincroniza la cancelación hecha en MercadoPago: la suscripción sigue vigente hasta fin de período.
-const syncPreapproval = async (preapprovalId: string): Promise<void> => {
-    let preapproval;
-    try {
-        preapproval = await new PreApproval(mpClient).get({ id: preapprovalId });
-    } catch (err: unknown) {
-        logger.info(`[MP Webhook] Preapproval ${preapprovalId} no encontrado en MercadoPago — ignorado`, { status: readErrorProp(err, 'status') });
-        return;
-    }
-
-    const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(preapprovalId);
-    if (!subscription) {
-        logger.info(`[MP Webhook] Sin suscripción para el preapproval ${preapprovalId} — ignorado`);
-        return;
-    }
-
-    if (preapproval.status === 'cancelled' && subscription.status !== 'CANCELED') {
-        await SaaSSubscriptionRepository.update(subscription, { status: 'CANCELED', cancel_at_period_end: true });
-        logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} cancelada en MercadoPago`);
-        return;
-    }
-
-    logger.info(`[MP Webhook] Preapproval ${preapprovalId} en estado "${preapproval.status}" — sin cambios`);
 };
 
 // Habilita la empresa titular y su dueño tras el primer cobro aprobado.
@@ -92,7 +67,7 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
 
     const activated = await sequelize.transaction(async (transaction) => {
         const locked = await SaaSSubscriptionRepository.lockById(Number(subscription.subscription_id), transaction);
-        if (!locked || await SaaSInvoiceRepository.findByGatewayInvoiceId(gatewayInvoiceId, transaction)) return null;
+        if (!locked || await SaaSInvoiceRepository.findByGatewayInvoiceId(gatewayInvoiceId, transaction)) return undefined;
 
         const isFirstCharge = locked.status === 'PENDING';
         const periodStart = new Date(charge.debit_date ?? charge.date_created ?? Date.now());
@@ -129,17 +104,46 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
         return isFirstCharge ? activatePrimaryCompany(Number(companyId), transaction) : null;
     });
 
+    if (activated === undefined) return;
     logger.info(`[MP Webhook] Cobro ${gatewayInvoiceId} aprobado para la suscripción ${subscription.subscription_id}`);
     if (activated) await notifyActivation(activated, plan.name);
+};
+
+/**
+ * Sincroniza una suscripción con MercadoPago: registra sus cobros aprobados (idempotente) y la
+ * cancelación hecha en MercadoPago, que sigue vigente hasta fin de período.
+ */
+const syncPreapproval = async (preapprovalId: string): Promise<void> => {
+    let preapproval;
+    try {
+        preapproval = await new PreApproval(mpClient).get({ id: preapprovalId });
+    } catch (err: unknown) {
+        logger.info(`[MP Webhook] Preapproval ${preapprovalId} no encontrado en MercadoPago — ignorado`, { status: readErrorProp(err, 'status') });
+        return;
+    }
+
+    const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(preapprovalId);
+    if (!subscription) {
+        logger.info(`[MP Webhook] Sin suscripción para el preapproval ${preapprovalId} — ignorado`);
+        return;
+    }
+
+    const charges = await searchAuthorizedPayments(preapprovalId);
+    for (const charge of charges.filter((item) => item.payment?.status === 'approved')) {
+        await registerApprovedCharge(subscription, charge);
+    }
+
+    if (preapproval.status === 'cancelled' && subscription.status !== 'CANCELED') {
+        await SaaSSubscriptionRepository.update(subscription, { status: 'CANCELED', cancel_at_period_end: true });
+        logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} cancelada en MercadoPago`);
+    }
 };
 
 // Cobro recurrente: aprobado → factura; rechazado → PAST_DUE sin quitar la vigencia (MercadoPago reintenta).
 const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> => {
     const charge = await getAuthorizedPayment(authorizedPaymentId);
-    if (!charge) {
-        logger.info(`[MP Webhook] Cobro ${authorizedPaymentId} no encontrado en MercadoPago — ignorado`);
-        return;
-    }
+    // Recién creado, MercadoPago puede no devolverlo aún: sin 2xx reintenta el aviso.
+    if (!charge) throw new NotFoundError(`Cobro ${authorizedPaymentId} aún no disponible en MercadoPago`);
 
     const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(charge.preapproval_id);
     if (!subscription) {
@@ -192,3 +196,6 @@ export const handleWebhook = async ({ dataId, type, xSignature, xRequestId }: We
 
     logger.info(`[MP Webhook] Evento ignorado: ${type}`);
 };
+
+// Sincronización manual de una suscripción ya cargada (soporte, o avisos que no se procesaron).
+export const syncSubscription = async (preapprovalId: string): Promise<void> => syncPreapproval(preapprovalId);
