@@ -60,3 +60,12 @@ Cosas no obvias que costaron varias vueltas al probar esto en desarrollo:
   hay que poner la palabra clave del resultado que querés simular (`APRO` = aprobado,
   `OTHE` = rechazado, `CONT` = pendiente, `CALL` = rechazado con validación) — dejar un
   nombre real ahí da un resultado indefinido.
+- **Cuentas que funcionaron** (prueba de suscripción pagada de punta a punta):
+  - `MP_ACCESS_TOKEN`: credenciales del **Seller Test User** (el token termina en su ID de usuario).
+  - `MP_TEST_PAYER_EMAIL`: correo del **Buyer Test User** — el comprador no necesita app propia.
+  - El link se abrió en un navegador sin sesión de la cuenta real; el checkout no pidió login,
+    pidió un e-mail al confirmar: va el mismo correo del Buyer (`mp_payer_email`), nunca uno real.
+- **Documento del titular**: el campo DNI de Perú acepta 8 dígitos (`12345678`); el `123456789`
+  del panel es genérico. En sandbox el documento no se valida.
+- Los seeders no corren al arrancar el servidor: en una base nueva (Railway) hay que ejecutar
+  `npm run seed` a mano (en la consola de Railway: `export PATH=/mise/shims:$PATH` antes).

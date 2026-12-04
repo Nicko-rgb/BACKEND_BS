@@ -7,6 +7,9 @@ import type { SaaSSubscription } from '../database/models';
 import type { SaaSPlan } from '../database/models';
 import type { Country } from '../../system/database/models';
 
+// Nombre que ve el dueño en el checkout y en el comprobante de MercadoPago.
+const BRAND_NAME = 'Redepor';
+
 // MercadoPago no tiene `frequency_type: 'years'`: el plan anual se cobra cada 12 meses.
 const billingPeriodToRecurring = (billingPeriod: string) => (
     billingPeriod === 'yearly' ? { frequency: 12, frequency_type: 'months' } : { frequency: 1, frequency_type: 'months' }
@@ -39,7 +42,7 @@ export const createPaymentLink = async (
     try {
         response = await new PreApproval(mpClient).create({
             body: {
-                reason: `${plan.name} — ${billingPeriod === 'yearly' ? 'Anual' : 'Mensual'}`,
+                reason: `Suscripción ${BRAND_NAME} ${plan.name} — ${billingPeriod === 'yearly' ? 'Anual' : 'Mensual'}`,
                 payer_email: mpPayerEmail,
                 external_reference: String(subscription.subscription_id),
                 back_url: process.env.FRONT_ADMIN_BOOKING as string,
