@@ -84,6 +84,21 @@ const migration: MigrationFile = {
                 allowNull: true,
                 comment: 'Email del pagador registrado en la pasarela'
             },
+            gateway_card_brand: {
+                type: DataTypes.STRING(30),
+                allowNull: true,
+                comment: 'Marca de la tarjeta (payment_method_id: visa, master...)'
+            },
+            gateway_card_type: {
+                type: DataTypes.STRING(30),
+                allowNull: true,
+                comment: 'Tipo de tarjeta (credit_card, debit_card, prepaid_card)'
+            },
+            gateway_card_last_four: {
+                type: DataTypes.STRING(4),
+                allowNull: true,
+                comment: 'Últimos 4 dígitos de la tarjeta'
+            },
             lead_uuid: {
                 type: DataTypes.UUID,
                 allowNull: true,

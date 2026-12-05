@@ -1,0 +1,36 @@
+import { base } from './base';
+
+export interface SubscriptionReactivatedData {
+    ownerName: string;
+    companyName: string;
+    planName: string;
+    periodEnd: string;
+    adminPanelUrl: string;
+}
+
+// Confirmación de reactivación: no se cobra ahora, el cobro automático continúa al fin del período.
+export const subscriptionReactivatedTemplate = ({ ownerName, companyName, planName, periodEnd, adminPanelUrl }: SubscriptionReactivatedData): string => base({
+    title: 'Reactivaste tu Suscripción',
+    content: `
+        <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">Hola, ${ownerName}</h2>
+        <p style="margin:0 0 20px;font-size:15px;color:#1a202c;font-weight:600;">
+            Reactivaste el plan <strong>${planName}</strong> de <strong>${companyName}</strong>.
+        </p>
+        <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
+            No se te cobrará nada ahora. Tu suscripción sigue vigente y el cobro automático
+            continuará el <strong>${periodEnd}</strong> con tu mismo medio de pago.
+        </p>
+        <div style="text-align:center;margin:28px 0;">
+            <a href="${adminPanelUrl}"
+               style="background:#2c9d75;color:#ffffff;padding:13px 28px;text-decoration:none;
+                      border-radius:6px;font-weight:700;font-size:15px;display:inline-block;">
+                Ir al panel
+            </a>
+        </div>
+        <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:16px 20px;">
+            <p style="margin:0;font-size:13px;color:#9a3412;">
+                ¿No fuiste tú? Ingresa al panel y revisa quién tiene acceso a tu cuenta.
+            </p>
+        </div>
+    `,
+});

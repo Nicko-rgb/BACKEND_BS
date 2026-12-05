@@ -5,6 +5,7 @@ import { forgotPasswordTemplate } from '../templates/email/forgotPassword';
 import { passwordChangedTemplate } from '../templates/email/passwordChanged';
 import { subscriptionCanceledTemplate } from '../templates/email/subscriptionCanceled';
 import { subscriptionEndedTemplate } from '../templates/email/subscriptionEnded';
+import { subscriptionReactivatedTemplate } from '../templates/email/subscriptionReactivated';
 import { NotificationEvents } from '../constants/notificationEvents';
 import type { NotificationEvent, NotificationPayloads } from '../constants/notificationEvents';
 import type { Notification } from '../database/models';
@@ -99,6 +100,17 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         to: (p) => p.ownerEmail,
         subject: (p) => `Tu plan ${p.planName} fue cancelado`,
         html: (p) => subscriptionEndedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_REACTIVATED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_REACTIVATED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Reactivaste tu suscripción ${p.planName}: el cobro automático continúa el ${p.periodEnd}`,
+        html: (p) => subscriptionReactivatedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),

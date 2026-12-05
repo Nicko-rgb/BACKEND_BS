@@ -8,6 +8,7 @@ export const NotificationEvents = {
     PASSWORD_CHANGED: 'PASSWORD_CHANGED',
     SUBSCRIPTION_CANCELED: 'SUBSCRIPTION_CANCELED',
     SUBSCRIPTION_ENDED: 'SUBSCRIPTION_ENDED',
+    SUBSCRIPTION_REACTIVATED: 'SUBSCRIPTION_REACTIVATED',
 } as const;
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
@@ -72,4 +73,5 @@ export interface NotificationPayloads {
     [NotificationEvents.PASSWORD_CHANGED]: PasswordChangedPayload;
     [NotificationEvents.SUBSCRIPTION_CANCELED]: SubscriptionNoticePayload;
     [NotificationEvents.SUBSCRIPTION_ENDED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_REACTIVATED]: SubscriptionNoticePayload;
 }

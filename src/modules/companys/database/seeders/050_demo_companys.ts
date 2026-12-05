@@ -138,7 +138,7 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             transaction
         );
 
-        // Suscripción Pro ACTIVE (gateway MANUAL, como el alta sin MP) ───────
+        // Suscripción Pro ACTIVE (gateway MANUAL, con tarjeta demo para ver el medio de pago) ───────
         const now = new Date();
         const periodEnd = new Date(now);
         periodEnd.setDate(periodEnd.getDate() + 30);
@@ -152,6 +152,9 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             gateway: 'MANUAL',
             gateway_payment_id: null,
             gateway_payer_email: null,
+            gateway_card_brand: 'master',
+            gateway_card_type: 'credit_card',
+            gateway_card_last_four: '0604',
             current_period_start: now,
             current_period_end: periodEnd,
             cancel_at_period_end: false,

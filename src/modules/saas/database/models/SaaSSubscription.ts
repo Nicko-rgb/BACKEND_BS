@@ -23,6 +23,9 @@ export class SaaSSubscription extends Model<InferAttributes<SaaSSubscription>, I
     declare gateway_payment_id: string | null;
     declare gateway_payer_email: string | null;
     declare gateway_subscription_id: string | null;
+    declare gateway_card_brand: CreationOptional<string | null>;
+    declare gateway_card_type: CreationOptional<string | null>;
+    declare gateway_card_last_four: CreationOptional<string | null>;
     declare current_period_start: Date | null;
     declare current_period_end: Date | null;
     declare cancel_at_period_end: CreationOptional<boolean>;
@@ -97,6 +100,21 @@ SaaSSubscription.init({
         type: DataTypes.STRING(100),
         allowNull: true,
         comment: 'ID de la suscripción recurrente en la pasarela'
+    },
+    gateway_card_brand: {
+        type: DataTypes.STRING(30),
+        allowNull: true,
+        comment: 'Marca de la tarjeta (payment_method_id: visa, master...)'
+    },
+    gateway_card_type: {
+        type: DataTypes.STRING(30),
+        allowNull: true,
+        comment: 'Tipo de tarjeta (credit_card, debit_card, prepaid_card)'
+    },
+    gateway_card_last_four: {
+        type: DataTypes.STRING(4),
+        allowNull: true,
+        comment: 'Últimos 4 dígitos de la tarjeta'
     },
     current_period_start: {
         type: DataTypes.DATE,

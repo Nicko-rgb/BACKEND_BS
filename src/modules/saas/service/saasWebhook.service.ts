@@ -1,6 +1,6 @@
 import { WebhookSignatureValidator, InvalidWebhookSignatureError } from 'mercadopago';
 import sequelize from '../../../config/db';
-import { PreApproval, client as mpClient, getAuthorizedPayment, searchAuthorizedPayments } from '../../../config/mercadopago';
+import { PreApproval, client as mpClient, getAuthorizedPayment, getPaymentCard, searchAuthorizedPayments } from '../../../config/mercadopago';
 import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
@@ -33,21 +33,21 @@ const activatePrimaryCompany = async (companyId: number, transaction: Transactio
 const notifyActivation = async (company: Company, planName: string) => {
     const owner = company.owner;
     if (!owner) return;
-    await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook]', {
-        ownerId: Number(owner.user_id),
+    await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook Activation]', {
+        ownerId: owner.user_id,
         ownerEmail: owner.email ?? '',
         ownerName: `${owner.first_name} ${owner.last_name}`,
-        companyId: Number(company.company_id),
+        companyId: company.company_id,
         companyName: company.name,
         planName,
         tenantId: company.tenant_id,
-        createdBy: Number(company.user_create),
+        createdBy: company.user_create,
     });
 };
 
 /**
- * Cobro aprobado: factura (una por cobro, idempotente), período extendido y suscripción ACTIVE.
- * Con el primer cobro se activa la empresa titular.
+ * Cobro aprobado: factura (una por cobro, idempotente), período extendido, tarjeta vigente y
+ * suscripción ACTIVE. Con el primer cobro se activa la empresa titular.
  */
 const registerApprovedCharge = async (subscription: SaaSSubscription, charge: MpAuthorizedPayment): Promise<void> => {
     const gatewayInvoiceId = String(charge.id);
@@ -66,6 +66,8 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
         const periodStart = new Date(charge.debit_date ?? charge.date_created ?? Date.now());
         const periodEnd = addBillingPeriod(periodStart, locked.billing_period);
         const currentEnd = locked.current_period_end;
+        const isLatestCharge = !currentEnd || periodEnd >= currentEnd;
+        const card = isLatestCharge && charge.payment ? await getPaymentCard(String(charge.payment.id)) : null;
 
         await SaaSInvoiceRepository.create({
             subscription_id: Number(locked.subscription_id),
@@ -92,6 +94,11 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             gateway_payment_id: charge.payment ? String(charge.payment.id) : locked.gateway_payment_id,
             current_period_start: isFirstCharge ? periodStart : locked.current_period_start,
             current_period_end: currentEnd && currentEnd > periodEnd ? currentEnd : periodEnd,
+            ...(card && {
+                gateway_card_brand: card.brand,
+                gateway_card_type: card.type,
+                gateway_card_last_four: card.lastFour,
+            }),
         }, transaction);
 
         return isFirstCharge ? activatePrimaryCompany(Number(companyId), transaction) : null;
@@ -104,7 +111,7 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
 
 /**
  * Sincroniza una suscripción con MercadoPago: registra sus cobros aprobados (idempotente) y la
- * cancelación hecha en MercadoPago, que sigue vigente hasta fin de período.
+ * pausa o cancelación hecha en MercadoPago, que sigue vigente hasta fin de período.
  */
 const syncPreapproval = async (preapprovalId: string): Promise<void> => {
     let preapproval;
@@ -126,7 +133,8 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
         await registerApprovedCharge(subscription, charge);
     }
 
-    if (preapproval.status === 'cancelled' && await markCanceled(subscription)) {
+    const isStopped = preapproval.status === 'paused' || preapproval.status === 'cancelled';
+    if (isStopped && await markCanceled(subscription)) {
         logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} cancelada en MercadoPago`);
     }
 };

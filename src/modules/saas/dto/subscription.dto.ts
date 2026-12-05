@@ -35,6 +35,11 @@ export const toSubscriptionDto = (subscription: SaaSSubscription, primaryCompany
     billingPeriod: subscription.billing_period,
     gateway: subscription.gateway,
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
+    paymentCard: subscription.gateway_card_last_four ? {
+        brand: subscription.gateway_card_brand,
+        type: subscription.gateway_card_type,
+        lastFour: subscription.gateway_card_last_four,
+    } : null,
     currentPeriodStart: subscription.current_period_start,
     currentPeriodEnd: subscription.current_period_end,
     // Fecha estimada del próximo ciclo; aún no representa una factura emitida.
@@ -47,4 +52,4 @@ export const toSubscriptionDto = (subscription: SaaSSubscription, primaryCompany
     updatedAt: subscription.updated_at,
 });
 
-export const toCancelSubscriptionDto = ({ periodEnd }: { periodEnd: Date | null }) => ({ currentPeriodEnd: periodEnd });
+export const toSubscriptionPeriodDto = ({ periodEnd }: { periodEnd: Date | null }) => ({ currentPeriodEnd: periodEnd });
