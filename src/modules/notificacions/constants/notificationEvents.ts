@@ -6,6 +6,8 @@ export const NotificationEvents = {
     COMPANY_REGISTERED: 'COMPANY_REGISTERED',
     FORGOT_PASSWORD: 'FORGOT_PASSWORD',
     PASSWORD_CHANGED: 'PASSWORD_CHANGED',
+    SUBSCRIPTION_CANCELED: 'SUBSCRIPTION_CANCELED',
+    SUBSCRIPTION_ENDED: 'SUBSCRIPTION_ENDED',
 } as const;
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
@@ -49,10 +51,25 @@ export interface PasswordChangedPayload {
     loginUrl: string;
 }
 
+// Aviso al dueño sobre su plan: cancelado (sigue vigente hasta periodEnd) o finalizado.
+export interface SubscriptionNoticePayload {
+    ownerId: number;
+    ownerEmail: string;
+    ownerName: string;
+    companyId: number;
+    companyName: string;
+    planName: string;
+    periodEnd: string;
+    tenantId: string;
+    createdBy: number;
+}
+
 // Payload de cada evento — uno nuevo agrega su interface arriba y una entrada acá.
 export interface NotificationPayloads {
     [NotificationEvents.COMPANY_PENDING_PAYMENT]: CompanyPendingPaymentPayload;
     [NotificationEvents.COMPANY_REGISTERED]: CompanyRegisteredPayload;
     [NotificationEvents.FORGOT_PASSWORD]: ForgotPasswordPayload;
     [NotificationEvents.PASSWORD_CHANGED]: PasswordChangedPayload;
+    [NotificationEvents.SUBSCRIPTION_CANCELED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_ENDED]: SubscriptionNoticePayload;
 }

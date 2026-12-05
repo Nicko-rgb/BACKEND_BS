@@ -2,7 +2,7 @@ import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
 import { paginationQuerySchema } from '../../../shared/dto/pagination.schema';
-import { listInvoices, syncGateway } from '../controllers/subscription.controller';
+import { cancelSubscription, listInvoices, syncGateway } from '../controllers/subscription.controller';
 
 const router = createRouter();
 
@@ -16,6 +16,17 @@ router.get('/:tenantId/invoices',
     validatePublicId('tenantId'),
     validateQuery(paginationQuerySchema),
     listInvoices
+);
+
+/**
+ * @route POST /api/v2/saas/subscription/:tenantId/cancel
+ * @desc  Cancela el plan del tenant: detiene el cobro recurrente, sigue vigente hasta fin de período
+ * @access subscription.manage + ser el dueño de la empresa (lo valida el service)
+ */
+router.post('/:tenantId/cancel',
+    resolveAuthorization('subscription.manage'),
+    validatePublicId('tenantId'),
+    cancelSubscription
 );
 
 /**

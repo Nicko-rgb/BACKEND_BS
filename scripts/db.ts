@@ -21,6 +21,7 @@
  *   --name=<descripcion> Nombre descriptivo (para migrate:create / seed:create)
  *   --batch=<numero>     Batch específico (para migrate:rollback)
  *   --force              Saltar confirmación de db:reset
+ *   --allow-production   PROVISIONAL: permite db:reset con NODE_ENV=production (quitar al lanzar)
  */
 import path from 'path';
 import fs from 'fs';
@@ -362,8 +363,8 @@ async function flushCache(): Promise<void> {
  * migraciones y corre los seeders. SOLO para desarrollo — bloqueado en producción.
  */
 async function dbReset(): Promise<void> {
-    // Bloquear en producción ──────────────────────────────────────────────────
-    if (process.env.NODE_ENV === 'production') {
+    // Bloquear en producción salvo --allow-production (PROVISIONAL, quitar al lanzar) ──
+    if (process.env.NODE_ENV === 'production' && !hasFlag('allow-production')) {
         console.error('❌ db:reset está BLOQUEADO en producción.');
         console.error('   Este comando elimina TODA la base de datos.');
         process.exit(1);
@@ -468,6 +469,7 @@ function showHelp(): void {
     db:setup             Ejecuta migrate + seed en secuencia (BD ya existente)
     db:reset             Elimina la BD, la recrea, migra y siembra (solo desarrollo)
                          Usa --force para saltar confirmación
+                         --allow-production (PROVISIONAL) lo permite en producción
     cache:flush          Limpia todo el caché Redis
 
   Ejemplos:

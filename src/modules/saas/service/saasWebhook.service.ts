@@ -8,6 +8,7 @@ import * as CompanyRepository from '../../companys/repository/company.repository
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { NotFoundError, UnauthorizedError } from '../../../shared/errors/CustomErrors';
+import { markCanceled } from './subscriptionLifecycle.service';
 import logger from '../../../config/logger';
 import { readErrorProp } from '../../../shared/errors/errorUtils';
 import type { Transaction } from 'sequelize';
@@ -32,20 +33,16 @@ const activatePrimaryCompany = async (companyId: number, transaction: Transactio
 const notifyActivation = async (company: Company, planName: string) => {
     const owner = company.owner;
     if (!owner) return;
-    try {
-        await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook]', {
-            ownerId: Number(owner.user_id),
-            ownerEmail: owner.email ?? '',
-            ownerName: `${owner.first_name} ${owner.last_name}`,
-            companyId: Number(company.company_id),
-            companyName: company.name,
-            planName,
-            tenantId: company.tenant_id,
-            createdBy: Number(company.user_create),
-        });
-    } catch (err) {
-        logger.error(`[MP Webhook] No se pudo enviar el email de activación de la empresa ${company.company_id}`, { error: err });
-    }
+    await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook]', {
+        ownerId: Number(owner.user_id),
+        ownerEmail: owner.email ?? '',
+        ownerName: `${owner.first_name} ${owner.last_name}`,
+        companyId: Number(company.company_id),
+        companyName: company.name,
+        planName,
+        tenantId: company.tenant_id,
+        createdBy: Number(company.user_create),
+    });
 };
 
 /**
@@ -129,8 +126,7 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
         await registerApprovedCharge(subscription, charge);
     }
 
-    if (preapproval.status === 'cancelled' && subscription.status !== 'CANCELED') {
-        await SaaSSubscriptionRepository.update(subscription, { status: 'CANCELED', cancel_at_period_end: true });
+    if (preapproval.status === 'cancelled' && await markCanceled(subscription)) {
         logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} cancelada en MercadoPago`);
     }
 };

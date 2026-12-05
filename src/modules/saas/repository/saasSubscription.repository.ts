@@ -157,6 +157,14 @@ export const expireEffectiveSubscriptions = async (graceDays: number, now = new 
     return canceled + recurring + manual;
 };
 
+// Canceladas aún vigentes cuyo período terminó, con su plan (las que el job va a dar de baja).
+export const findCanceledEnded = async (now = new Date()) => {
+    return SaaSSubscription.findAll({
+        where: { is_effective: true, status: 'CANCELED', current_period_end: { [Op.lte]: now } },
+        include: [{ association: 'plan' }],
+    });
+};
+
 // Suscripción por su Preapproval de MercadoPago, con su plan y las empresas que cubre.
 export const findByPreapprovalId = async (preapprovalId: string) => {
     return SaaSSubscription.findOne({

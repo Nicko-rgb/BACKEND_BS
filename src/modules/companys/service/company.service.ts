@@ -234,18 +234,14 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
     if (subscription) {
         try {
             const plan = await SaaSPlanRepository.findById(coverage.planId);
-            const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, planInput!.billing_period, ownerData.ownerEmail, country);
+            const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, planInput!.billing_period, ownerData.ownerEmail);
             paymentLink = await notify(NotificationEvents.COMPANY_PENDING_PAYMENT, '[Company]', { ...ownerData, paymentUrl }) ? 'SENT' : 'FAILED';
         } catch (err) {
             paymentLink = 'FAILED';
             logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });
         }
     } else {
-        try {
-            await notify(NotificationEvents.COMPANY_REGISTERED, '[Company]', ownerData);
-        } catch (err) {
-            logger.error(`[CompanyService.register] No se pudo enviar el email de bienvenida para la empresa ${newCompany.company_id}`, { error: err });
-        }
+        await notify(NotificationEvents.COMPANY_REGISTERED, '[Company]', ownerData);
     }
 
     return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink };

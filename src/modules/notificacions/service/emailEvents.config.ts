@@ -3,12 +3,16 @@ import { companyPendingPaymentTemplate } from '../templates/email/companyPending
 import { companyRegisteredTemplate } from '../templates/email/companyRegistered';
 import { forgotPasswordTemplate } from '../templates/email/forgotPassword';
 import { passwordChangedTemplate } from '../templates/email/passwordChanged';
+import { subscriptionCanceledTemplate } from '../templates/email/subscriptionCanceled';
+import { subscriptionEndedTemplate } from '../templates/email/subscriptionEnded';
 import { NotificationEvents } from '../constants/notificationEvents';
 import type { NotificationEvent, NotificationPayloads } from '../constants/notificationEvents';
 import type { Notification } from '../database/models';
 
 type NotificationTypeDb = InferAttributes<Notification>['notification_type'];
 type RelatedEntityTypeDb = InferAttributes<Notification>['related_entity_type'];
+
+const adminPanelUrl = () => process.env.FRONT_ADMIN_BOOKING || 'http://localhost:3000';
 
 export interface EmailEventConfig<P> {
     channel: 'EMAIL';
@@ -76,5 +80,27 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         html: (p) => passwordChangedTemplate({ name: p.name, loginUrl: p.loginUrl }),
         actionUrl: () => null,
         actionText: () => null,
+    },
+    [NotificationEvents.SUBSCRIPTION_CANCELED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_CANCELED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Cancelaste tu plan ${p.planName}: podrás usarlo hasta el ${p.periodEnd}`,
+        html: (p) => subscriptionCanceledTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_ENDED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_ENDED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Tu plan ${p.planName} fue cancelado`,
+        html: (p) => subscriptionEndedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
     },
 };

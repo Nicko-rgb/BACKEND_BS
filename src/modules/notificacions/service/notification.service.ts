@@ -9,7 +9,7 @@ import logger from '../../../config/logger';
  * evento y su data. Acá se busca la config del evento en el mapa de su canal
  * (`EMAIL_EVENT_CONFIG` hoy, un `WHATSAPP_EVENT_CONFIG` análogo a futuro), se manda por el
  * cliente que corresponda y, si el evento define `dbFields`, se deja el registro en `Notification` —
- * con `delivery_status: 'FAILED'` si el envío no salió, nunca lanza por eso. Devuelve si el envío salió.
+ * con `delivery_status: 'FAILED'` si el envío no salió. Nunca lanza. Devuelve si el envío salió.
  */
 export const notify = async <E extends NotificationEvent>(event: E, source: string, payload: NotificationPayloads[E]): Promise<boolean> => {
     const emailConfig = EMAIL_EVENT_CONFIG[event];
@@ -33,22 +33,26 @@ export const notify = async <E extends NotificationEvent>(event: E, source: stri
 
     const subject = emailConfig.subject(payload);
 
-    await NotificationRepository.create({
-        client_id: dbFields.clientId,
-        company_id: dbFields.companyId,
-        tenant_id: dbFields.tenantId,
-        title: subject,
-        message: subject,
-        notification_type: emailConfig.notificationType,
-        channel: emailConfig.channel,
-        related_entity_type: emailConfig.relatedEntityType,
-        related_entity_id: dbFields.companyId,
-        action_url: emailConfig.actionUrl(payload),
-        action_text: emailConfig.actionText(payload),
-        delivery_status: deliveryStatus,
-        sent_at: isSent ? new Date() : null,
-        user_create: dbFields.createdBy,
-    });
+    try {
+        await NotificationRepository.create({
+            client_id: dbFields.clientId,
+            company_id: dbFields.companyId,
+            tenant_id: dbFields.tenantId,
+            title: subject,
+            message: subject,
+            notification_type: emailConfig.notificationType,
+            channel: emailConfig.channel,
+            related_entity_type: emailConfig.relatedEntityType,
+            related_entity_id: dbFields.companyId,
+            action_url: emailConfig.actionUrl(payload),
+            action_text: emailConfig.actionText(payload),
+            delivery_status: deliveryStatus,
+            sent_at: isSent ? new Date() : null,
+            user_create: dbFields.createdBy,
+        });
+    } catch (err) {
+        logger.error(`[NotificationService] ${source} ${event} No se pudo registrar la notificación`, { error: err });
+    }
 
     return isSent;
 };

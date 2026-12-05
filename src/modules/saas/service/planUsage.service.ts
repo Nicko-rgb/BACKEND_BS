@@ -1,5 +1,6 @@
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as PlanUsageRepository from '../repository/planUsage.repository';
+import * as CompanyRepository from '../../companys/repository/company.repository';
 import * as UserCompanyRepository from '../../users/repository/userCompany.repository';
 import { assertTenantAccess, findAccessibleEntityIds, isEntityAccessible } from '../../../shared/utils/accessScope';
 import { NotFoundError } from '../../../shared/errors/CustomErrors';
@@ -37,4 +38,13 @@ export const getTenantPlanUsage = async (tenantId: string, user: AuthenticatedUs
     });
 
     return { subscription, primaryCompany, companiesCount: companies.length, companyUsage };
+};
+
+// Uso del plan más si el usuario es el dueño del tenant (único que puede cancelar el plan).
+export const getTenantPlanOverview = async (tenantId: string, user: AuthenticatedUser) => {
+    const [usage, ownerUserId] = await Promise.all([
+        getTenantPlanUsage(tenantId, user),
+        CompanyRepository.findOwnerUserIdByTenantId(tenantId),
+    ]);
+    return { ...usage, isOwner: ownerUserId !== null && Number(ownerUserId) === Number(user.user_id) };
 };

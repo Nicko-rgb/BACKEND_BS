@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import logger from '../../../config/logger';
-import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
+import { expireSubscriptions } from '../service/subscription.service';
 import { toErrorMessage } from '../../../shared/errors/errorUtils';
 
 const cronExpression = '0 0 * * *';
@@ -19,8 +19,7 @@ export const startSubscriptionExpiration = () => {
         if (running) return;
         running = true;
         try {
-            const expired = await SaaSSubscriptionRepository.expireEffectiveSubscriptions(RECURRING_RETRY_GRACE_DAYS);
-            if (expired > 0) logger.info(`[SubscriptionExpiration] ${expired} suscripción(es) vencida(s)`);
+            await expireSubscriptions(RECURRING_RETRY_GRACE_DAYS);
         } catch (error: unknown) {
             logger.error('[SubscriptionExpiration] No se pudo actualizar la vigencia', { error: toErrorMessage(error) });
         } finally {

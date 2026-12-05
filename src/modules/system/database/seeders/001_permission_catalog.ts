@@ -96,6 +96,7 @@ const PERMISSIONS: PermissionSeed[] = [
     // ── subscription — suscripción SaaS de la empresa ───────────────────────
     { key: 'subscription.view', label: 'Ver suscripción', description: 'Ver el plan y el estado de la suscripción, solo lectura', module: 'saas', group_name: 'subscription', app_access: 'admin' },
     { key: 'subscription.manage', label: 'Administrar suscripción', description: 'Administrar el plan y el estado de la suscripción de la empresa', module: 'saas', group_name: 'subscription', app_access: 'admin' },
+    { key: 'subscription.report_view', label: 'Ver reporte de suscripciones', description: 'Ver las suscripciones e ingresos de toda la plataforma', module: 'saas', group_name: 'subscription', app_access: 'admin' },
 
 ];
 

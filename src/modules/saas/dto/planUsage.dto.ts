@@ -38,7 +38,7 @@ export const toPlanUsageDto = ({ subscription, companiesCount, companyUsage }: T
     };
 };
 
-export const toPlanUsageOverviewDto = ({ subscription, primaryCompany, companiesCount, companyUsage }: TenantPlanUsage) => {
+export const toPlanUsageOverviewDto = ({ subscription, primaryCompany, companiesCount, companyUsage, isOwner }: TenantPlanUsage & { isOwner: boolean }) => {
     const plan = subscription.plan!;
     return {
         company: { publicId: primaryCompany.public_id, name: primaryCompany.name },
@@ -52,6 +52,7 @@ export const toPlanUsageOverviewDto = ({ subscription, primaryCompany, companies
                 branches: usage.branches.map((branch, index) => ({ ...branch, name: company.branches[index].name })),
             };
         }),
+        isOwner,
         invoicesTrackingAvailable: false,
         updatedAt: new Date().toISOString(),
     };
