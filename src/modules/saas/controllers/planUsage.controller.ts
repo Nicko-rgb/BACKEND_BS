@@ -9,6 +9,6 @@ export const getPlanUsage = async (req: Request, res: Response) => {
 };
 
 export const getPlanUsageOverview = async (req: Request, res: Response) => {
-    const result = await PlanUsageService.getTenantPlanUsage(String(req.params.tenantId), req.user!);
+    const result = await PlanUsageService.getTenantPlanOverview(String(req.params.tenantId), req.user!);
     return ApiResponse.ok(res, toPlanUsageOverviewDto(result), 'Resumen de uso del plan obtenido exitosamente');
 };

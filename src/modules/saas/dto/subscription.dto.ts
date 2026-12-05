@@ -46,3 +46,5 @@ export const toSubscriptionDto = (subscription: SaaSSubscription, primaryCompany
     createdAt: subscription.created_at,
     updatedAt: subscription.updated_at,
 });
+
+export const toCancelSubscriptionDto = ({ periodEnd }: { periodEnd: Date | null }) => ({ currentPeriodEnd: periodEnd });

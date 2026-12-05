@@ -45,4 +45,7 @@ export interface MpAuthorizedPayment {
     payment?: { id: number; status: string; status_detail?: string } | null;
 }
 
-export { client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments };
+// Cancela la suscripción en MercadoPago: no se generan más cobros (no se puede reactivar).
+const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
+
+export { client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, cancelPreapproval };

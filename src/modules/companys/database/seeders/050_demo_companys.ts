@@ -7,6 +7,7 @@
  *     Portillo/Ucayali), con su propio tenant_id — is_enabled 'A'.
  *   - Dueño (rol super_admin) con DNI peruano, asignado a la empresa.
  *   - Suscripción ACTIVE al plan Pro, gateway MANUAL — igual que el alta sin MercadoPago.
+ *   - Factura INITIAL pagada del primer período de esa suscripción, en soles.
  *   - Una sucursal (también en Callería) que hereda RUC y tenant_id del padre.
  *   - Un usuario rol administrador asignado a la sucursal.
  *
@@ -31,6 +32,7 @@ import * as UserRepository from '../../../users/repository/user.repository';
 import * as UserCompanyRepository from '../../../users/repository/userCompany.repository';
 import * as UserPermissionRepository from '../../../users/repository/userPermission.repository';
 import * as SaaSSubscriptionRepository from '../../../saas/repository/saasSubscription.repository';
+import * as SaaSInvoiceRepository from '../../../saas/repository/saasInvoice.repository';
 import { SaaSPlan } from '../../../saas/database/models';
 import * as RoleRepository from '../../../system/repository/role.repository';
 import * as CountryRepository from '../../../system/repository/country.repository';
@@ -157,6 +159,25 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
         }, transaction);
 
         await SaaSSubscriptionRepository.linkToCompany(subscription.subscription_id, company.company_id, true, transaction);
+
+        await SaaSInvoiceRepository.create({
+            subscription_id: Number(subscription.subscription_id),
+            company_id: Number(company.company_id),
+            plan_id: Number(proPlan.plan_id),
+            plan_name: proPlan.name,
+            plan_code: proPlan.code,
+            billing_period: 'monthly',
+            period_start: now,
+            period_end: periodEnd,
+            amount: proPlan.price_monthly,
+            currency: 'PEN',
+            status: 'PAID',
+            type: 'INITIAL',
+            gateway: 'MANUAL',
+            gateway_invoice_id: null,
+            payer_email: OWNER_EMAIL,
+            paid_at: now,
+        }, transaction);
 
         // Sucursal (hereda RUC y tenant del padre) ────────────────────────────
         const sucursal = await CompanyRepository.create({

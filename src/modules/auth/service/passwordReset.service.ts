@@ -54,7 +54,6 @@ export const processResetRequest = async (email: string): Promise<boolean> => {
             resetUrl: `${frontUrlFor(user.roleRef?.key)}${RESET_PASSWORD_PATH}#token=${token}`,
             expiresInMinutes: RESET_TOKEN_TTL_MINUTES,
         });
-        console.log('EMAIL: ', isSent);
         
         return isSent;
     } catch (error: any) {
