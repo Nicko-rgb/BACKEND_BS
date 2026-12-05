@@ -5,7 +5,15 @@ import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import type { SaaSSubscription } from '../database/models';
 
-type SubscriptionNoticeEvent = typeof NotificationEvents.SUBSCRIPTION_CANCELED | typeof NotificationEvents.SUBSCRIPTION_ENDED;
+type SubscriptionNoticeEvent = typeof NotificationEvents.SUBSCRIPTION_CANCELED
+    | typeof NotificationEvents.SUBSCRIPTION_ENDED
+    | typeof NotificationEvents.SUBSCRIPTION_REACTIVATED;
+
+const NOTICE_SOURCES: Record<SubscriptionNoticeEvent, string> = {
+    SUBSCRIPTION_CANCELED: '[Subscription Cancelled]',
+    SUBSCRIPTION_ENDED: '[Subscription Ended]',
+    SUBSCRIPTION_REACTIVATED: '[Subscription Reactivated]',
+};
 
 const formatLongDate = (date: Date | null) => date
     ? new Intl.DateTimeFormat('es-PE', { dateStyle: 'long', timeZone: 'America/Lima' }).format(date)
@@ -17,7 +25,7 @@ export const notifySubscriptionNotice = async (event: SubscriptionNoticeEvent, s
     const owner = company ? (await CompanyRepository.findOwnerByTenantId(company.tenant_id))?.owner : null;
     if (!company || !owner) return;
 
-    await notify(event, '[Subscription]', {
+    await notify(event, NOTICE_SOURCES[event], {
         ownerId: Number(owner.user_id),
         ownerEmail: owner.email ?? '',
         ownerName: `${owner.first_name} ${owner.last_name}`,
@@ -46,4 +54,22 @@ export const markCanceled = async (subscription: SaaSSubscription, cancelOnGatew
 
     if (canceled) await notifySubscriptionNotice(NotificationEvents.SUBSCRIPTION_CANCELED, subscription);
     return canceled;
+};
+
+/**
+ * Devuelve a ACTIVE una suscripción cancelada que sigue vigente y avisa al dueño. `resumeOnGateway`
+ * corre dentro del bloqueo: si falla no se reactiva nada. Devuelve false si ya no estaba cancelada.
+ */
+export const markReactivated = async (subscription: SaaSSubscription, resumeOnGateway?: () => Promise<unknown>): Promise<boolean> => {
+    const reactivated = await sequelize.transaction(async (transaction) => {
+        const locked = await SaaSSubscriptionRepository.lockById(Number(subscription.subscription_id), transaction);
+        if (!locked || locked.status !== 'CANCELED' || !locked.is_effective) return false;
+
+        await SaaSSubscriptionRepository.update(locked, { status: 'ACTIVE', cancel_at_period_end: false }, transaction);
+        await resumeOnGateway?.();
+        return true;
+    });
+
+    if (reactivated) await notifySubscriptionNotice(NotificationEvents.SUBSCRIPTION_REACTIVATED, subscription);
+    return reactivated;
 };

@@ -34,6 +34,22 @@ const searchAuthorizedPayments = async (preapprovalId: string): Promise<MpAuthor
     return body.results ?? [];
 };
 
+export interface MpPaymentCard {
+    brand: string | null;
+    type: string | null;
+    lastFour: string | null;
+}
+
+// Tarjeta con la que se hizo un pago: marca, tipo y últimos 4 dígitos.
+const getPaymentCard = async (paymentId: string): Promise<MpPaymentCard> => {
+    const payment = await new Payment(client).get({ id: paymentId });
+    return {
+        brand: payment.payment_method_id ?? null,
+        type: payment.payment_type_id ?? null,
+        lastFour: payment.card?.last_four_digits ?? null,
+    };
+};
+
 export interface MpAuthorizedPayment {
     id: number;
     preapproval_id: string;
@@ -45,7 +61,16 @@ export interface MpAuthorizedPayment {
     payment?: { id: number; status: string; status_detail?: string } | null;
 }
 
-// Cancela la suscripción en MercadoPago: no se generan más cobros (no se puede reactivar).
+// Detiene los cobros de la suscripción; se puede reanudar.
+const pausePreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'paused' } });
+
+// Reanuda los cobros de una suscripción pausada en sus mismas fechas.
+const resumePreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'authorized' } });
+
+// Cancela la suscripción en MercadoPago de forma definitiva (no se puede reanudar).
 const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
 
-export { client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, cancelPreapproval };
+export {
+    client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentCard,
+    pausePreapproval, resumePreapproval, cancelPreapproval,
+};

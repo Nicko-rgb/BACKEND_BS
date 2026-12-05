@@ -20,6 +20,9 @@ export const subscriptionCanceledTemplate = ({ ownerName, companyName, planName,
             Ya no se te hará ningún cobro automático. Puedes seguir usando tu plan con normalidad
             hasta el <strong>${periodEnd}</strong>; después de esa fecha tu empresa quedará inhabilitada.
         </p>
+        <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
+            ¿Cambiaste de opinión? Puedes reactivar tu suscripción desde Facturación antes de esa fecha, sin ningún cobro adicional.
+        </p>
         <div style="text-align:center;margin:28px 0;">
             <a href="${adminPanelUrl}"
                style="background:#2c9d75;color:#ffffff;padding:13px 28px;text-decoration:none;

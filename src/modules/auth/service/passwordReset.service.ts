@@ -48,7 +48,7 @@ export const processResetRequest = async (email: string): Promise<boolean> => {
             }, transaction);
         });
 
-        const isSent = await notify(NotificationEvents.FORGOT_PASSWORD, '[PasswordReset]', {
+        const isSent = await notify(NotificationEvents.FORGOT_PASSWORD, '[Password Forgot]', {
             email,
             name: user.first_name || email,
             resetUrl: `${frontUrlFor(user.roleRef?.key)}${RESET_PASSWORD_PATH}#token=${token}`,
@@ -90,7 +90,7 @@ export const resetPassword = async (token: string, password: string): Promise<vo
     const user = await UserRepository.findById(userId);
     if (!user?.email) return;
 
-    await notify(NotificationEvents.PASSWORD_CHANGED, '[PasswordReset]', {
+    await notify(NotificationEvents.PASSWORD_CHANGED, '[Password Changed]', {
         email: user.email,
         name: user.first_name || user.email,
         loginUrl: `${frontUrlFor(user.roleRef?.key)}${LOGIN_PATH}`,
