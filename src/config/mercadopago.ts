@@ -67,10 +67,13 @@ const pausePreapproval = async (preapprovalId: string) => new PreApproval(client
 // Reanuda los cobros de una suscripción pausada en sus mismas fechas.
 const resumePreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'authorized' } });
 
+// Cambia la tarjeta de la suscripción: los próximos cobros se hacen con la del token.
+const updatePreapprovalCard = async (preapprovalId: string, cardToken: string) => new PreApproval(client).update({ id: preapprovalId, body: { card_token_id: cardToken } });
+
 // Cancela la suscripción en MercadoPago de forma definitiva (no se puede reanudar).
 const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
 
 export {
     client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentCard,
-    pausePreapproval, resumePreapproval, cancelPreapproval,
+    pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
 };

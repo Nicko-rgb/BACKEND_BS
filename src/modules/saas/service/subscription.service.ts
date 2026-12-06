@@ -2,16 +2,17 @@ import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repo
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
 import { assertEntityAccess, assertTenantAccess } from '../../../shared/utils/accessScope';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../../shared/errors/CustomErrors';
-import { PreApproval, client as mpClient, cancelPreapproval, pausePreapproval, resumePreapproval } from '../../../config/mercadopago';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '../../../shared/errors/CustomErrors';
+import { PreApproval, client as mpClient, cancelPreapproval, pausePreapproval, resumePreapproval, updatePreapprovalCard } from '../../../config/mercadopago';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { markCanceled, markReactivated, notifySubscriptionNotice } from './subscriptionLifecycle.service';
 import logger from '../../../config/logger';
-import { toErrorMessage } from '../../../shared/errors/errorUtils';
+import { readErrorProp, toErrorMessage } from '../../../shared/errors/errorUtils';
 import { syncSubscription } from './saasWebhook.service';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { PaginationQuery } from '../../../shared/types/pagination';
 import type { SaaSSubscription } from '../database/models';
+import type { UpdateCardInput } from '../interfaces/subscription.interface';
 
 // Facturas de la suscripción del tenant, de la más reciente a la más antigua.
 export const listInvoices = async (tenantId: string, query: PaginationQuery, user: AuthenticatedUser) => {
@@ -50,6 +51,25 @@ const findOwnedSubscription = async (tenantId: string, user: AuthenticatedUser) 
     return found.subscription;
 };
 
+const isGatewayRejection = (error: unknown) => {
+    const status = Number(readErrorProp(error, 'status'));
+    return status >= 400 && status < 500 && status !== 429;
+};
+
+/**
+ * Llamada a MercadoPago: si rechaza los datos responde 400 con `rejectedMessage`;
+ * si falla (caída, límite de llamadas) responde 503 para reintentar.
+ */
+const callGateway = <T>(action: string, subscriptionId: number, call: () => Promise<T>, rejectedMessage = 'MercadoPago rechazó la operación.') => async (): Promise<T> => {
+    try {
+        return await call();
+    } catch (error: unknown) {
+        logger.warn(`[SubscriptionService] MercadoPago falló al ${action} la suscripción ${subscriptionId}`, { error: readErrorProp(error, 'message') ?? toErrorMessage(error) });
+        if (isGatewayRejection(error)) throw new BadRequestError(rejectedMessage);
+        throw new ServiceUnavailableError('MercadoPago no respondió. Intenta de nuevo en unos segundos.');
+    }
+};
+
 /**
  * Cancela la suscripción activa o con pago atrasado del tenant: pausa los cobros en MercadoPago
  * y sigue vigente hasta fin de período, cuando el job la cancela definitivamente.
@@ -61,8 +81,12 @@ export const cancelSubscription = async (tenantId: string, user: AuthenticatedUs
     if (!isCancelable) throw new ConflictError('No tienes una suscripción activa para cancelar.');
 
     const preapprovalId = subscription.gateway_subscription_id;
-    const canceled = await markCanceled(subscription, preapprovalId ? () => pausePreapproval(preapprovalId) : undefined);
+    const subscriptionId = Number(subscription.subscription_id);
+    const canceled = await markCanceled(subscription, preapprovalId
+        ? callGateway('pausar', subscriptionId, () => pausePreapproval(preapprovalId))
+        : undefined);
     if (!canceled) throw new ConflictError('La suscripción ya fue cancelada.');
+    logger.info(`[SubscriptionService] Suscripción ${subscriptionId} cancelada por el dueño${preapprovalId ? ' — cobros pausados en MercadoPago' : ''}`);
 
     return { periodEnd: subscription.current_period_end };
 };
@@ -78,18 +102,48 @@ export const reactivateSubscription = async (tenantId: string, user: Authenticat
     const isReactivable = subscription.status === 'CANCELED' && subscription.is_effective && !!periodEnd && periodEnd > new Date();
     if (!isReactivable) throw new ConflictError('No tienes una suscripción cancelada dentro de un período vigente.');
 
+    const subscriptionId = Number(subscription.subscription_id);
     const preapprovalId = subscription.gateway_subscription_id;
     if (preapprovalId) {
-        const preapproval = await new PreApproval(mpClient).get({ id: preapprovalId });
+        const preapproval = await callGateway('consultar', subscriptionId, () => new PreApproval(mpClient).get({ id: preapprovalId }))();
         if (preapproval.status !== 'paused') {
             throw new ConflictError('Tu suscripción fue cancelada en MercadoPago y ya no se puede reactivar. Podrás suscribirte de nuevo al terminar el período.');
         }
     }
 
-    const reactivated = await markReactivated(subscription, preapprovalId ? () => resumePreapproval(preapprovalId) : undefined);
+    const reactivated = await markReactivated(subscription, preapprovalId
+        ? callGateway('reanudar', subscriptionId, () => resumePreapproval(preapprovalId))
+        : undefined);
     if (!reactivated) throw new ConflictError('La suscripción ya fue reactivada.');
+    logger.info(`[SubscriptionService] Suscripción ${subscriptionId} reactivada por el dueño${preapprovalId ? ' — cobros reanudados en MercadoPago' : ''}`);
 
     return { periodEnd };
+};
+
+/**
+ * Cambia la tarjeta de la suscripción activa del tenant (solo su dueño): los próximos cobros
+ * se hacen con la tarjeta del token, sin cobrar nada ahora.
+ */
+export const updatePaymentCard = async (tenantId: string, data: UpdateCardInput, user: AuthenticatedUser) => {
+    const subscription = await findOwnedSubscription(tenantId, user);
+
+    if (!['ACTIVE', 'PAST_DUE'].includes(subscription.status)) {
+        throw new ConflictError('Solo puedes actualizar la tarjeta de una suscripción activa.');
+    }
+    const preapprovalId = subscription.gateway_subscription_id;
+    if (!preapprovalId) throw new BadRequestError('La suscripción no está vinculada a MercadoPago.');
+
+    const subscriptionId = Number(subscription.subscription_id);
+    const preapproval = await callGateway('actualizar la tarjeta de', subscriptionId,
+        () => updatePreapprovalCard(preapprovalId, data.cardToken),
+        'MercadoPago rechazó la tarjeta. Revisa los datos o usa otra tarjeta.')();
+
+    await SaaSSubscriptionRepository.update(subscription, {
+        gateway_card_brand: preapproval.payment_method_id ? String(preapproval.payment_method_id) : data.paymentMethodId,
+        gateway_card_type: data.paymentTypeId,
+        gateway_card_last_four: data.lastFour,
+    });
+    logger.info(`[SubscriptionService] Suscripción ${subscriptionId}: tarjeta actualizada en MercadoPago`);
 };
 
 // Cancela en MercadoPago el cobro pausado de una suscripción que terminó; si falla queda pausado, sin cobros.
@@ -98,8 +152,9 @@ const closeOnGateway = async (subscription: SaaSSubscription) => {
     if (!preapprovalId) return;
     try {
         await cancelPreapproval(preapprovalId);
+        logger.info(`[SubscriptionExpiration] Suscripción ${subscription.subscription_id} terminada — pausa pasada a cancelada en MercadoPago`);
     } catch (error: unknown) {
-        logger.warn(`[SubscriptionExpiration] No se pudo cancelar en MercadoPago la suscripción ${subscription.subscription_id}`, { error: toErrorMessage(error) });
+        logger.warn(`[SubscriptionExpiration] No se pudo cancelar en MercadoPago la suscripción ${subscription.subscription_id}; queda pausada, sin cobros`, { error: toErrorMessage(error) });
     }
 };
 
