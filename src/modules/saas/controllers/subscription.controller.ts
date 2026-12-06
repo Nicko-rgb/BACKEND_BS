@@ -33,3 +33,8 @@ export const reactivateSubscription = async (req: Request, res: Response) => {
     const result = await SubscriptionService.reactivateSubscription(tenantId, user);
     return ApiResponse.ok(res, toSubscriptionPeriodDto(result), 'Reactivaste tu suscripción. El cobro automático continuará al terminar el período actual.');
 };
+
+export const updatePaymentCard = async (req: Request, res: Response) => {
+    await SubscriptionService.updatePaymentCard(String(req.params.tenantId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, null, 'Actualizaste tu tarjeta. El próximo cobro de tu suscripción se hará con ella.');
+};

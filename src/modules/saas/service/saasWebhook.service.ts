@@ -135,7 +135,7 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
 
     const isStopped = preapproval.status === 'paused' || preapproval.status === 'cancelled';
     if (isStopped && await markCanceled(subscription)) {
-        logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} cancelada en MercadoPago`);
+        logger.info(`[MP Webhook] Suscripción ${subscription.subscription_id} ${preapproval.status === 'paused' ? 'pausada' : 'cancelada'} desde MercadoPago — vigente hasta fin de período`);
     }
 };
 

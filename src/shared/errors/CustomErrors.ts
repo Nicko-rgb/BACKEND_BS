@@ -77,3 +77,14 @@ export class BadRequestError extends Error {
         this.statusCode = 400;
     }
 }
+
+/** Servicio externo (pasarela de pago, etc.) no disponible o rechazó la llamada */
+export class ServiceUnavailableError extends Error {
+    statusCode: number;
+
+    constructor(message: string) {
+        super(message);
+        this.name = 'ServiceUnavailableError';
+        this.statusCode = 503;
+    }
+}
