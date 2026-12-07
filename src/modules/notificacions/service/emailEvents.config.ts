@@ -6,6 +6,12 @@ import { passwordChangedTemplate } from '../templates/email/passwordChanged';
 import { subscriptionCanceledTemplate } from '../templates/email/subscriptionCanceled';
 import { subscriptionEndedTemplate } from '../templates/email/subscriptionEnded';
 import { subscriptionReactivatedTemplate } from '../templates/email/subscriptionReactivated';
+import { subscriptionCardUpdatedTemplate } from '../templates/email/subscriptionCardUpdated';
+import { subscriptionPaymentFailedTemplate } from '../templates/email/subscriptionPaymentFailed';
+import { subscriptionSuspendedTemplate } from '../templates/email/subscriptionSuspended';
+import { subscriptionPaymentRecoveredTemplate } from '../templates/email/subscriptionPaymentRecovered';
+import { subscriptionPaymentReversedTemplate } from '../templates/email/subscriptionPaymentReversed';
+import { subscriptionPaymentLinkTemplate } from '../templates/email/subscriptionPaymentLink';
 import { NotificationEvents } from '../constants/notificationEvents';
 import type { NotificationEvent, NotificationPayloads } from '../constants/notificationEvents';
 import type { Notification } from '../database/models';
@@ -41,7 +47,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
         subject: (p) => `Activa tu empresa ${p.companyName} en Booking Sport`,
-        html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl }),
+        html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl, expiresInDays: p.expiresInDays }),
         actionUrl: (p) => p.paymentUrl,
         actionText: () => 'Activar mi empresa',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
@@ -87,7 +93,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         notificationType: 'SUBSCRIPTION_CANCELED',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `Cancelaste tu plan ${p.planName}: podrás usarlo hasta el ${p.periodEnd}`,
+        subject: (p) => `Cancelaste tu plan en Booking Sport: podrás usarlo hasta el ${p.periodEnd}`,
         html: (p) => subscriptionCanceledTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
@@ -98,7 +104,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         notificationType: 'SUBSCRIPTION_ENDED',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `Tu plan ${p.planName} fue cancelado`,
+        subject: (p) => `Tu plan ${p.planName} en Booking Sport fue cancelado`,
         html: (p) => subscriptionEndedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
@@ -109,10 +115,78 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         notificationType: 'SUBSCRIPTION_REACTIVATED',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `Reactivaste tu suscripción ${p.planName}: el cobro automático continúa el ${p.periodEnd}`,
+        subject: (p) => `Reactivaste tu suscripción en Booking Sport: el cobro automático continúa el ${p.periodEnd}`,
         html: (p) => subscriptionReactivatedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_CARD_UPDATED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_CARD_UPDATED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: () => `Actualizaste la tarjeta de tu suscripción en Booking Sport`,
+        html: (p) => subscriptionCardUpdatedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_FAILED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_PAYMENT_FAILED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: () => 'No pudimos cobrar tu suscripción de Booking Sport',
+        html: (p) => subscriptionPaymentFailedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_SUSPENDED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_SUSPENDED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: () => 'Tu acceso a Booking Sport fue suspendido por falta de pago',
+        html: (p) => subscriptionSuspendedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_RECOVERED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_PAYMENT_RECOVERED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: () => 'Recibimos tu pago: volviste a tener acceso a Booking Sport',
+        html: (p) => subscriptionPaymentRecoveredTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_REVERSED]: {
+        channel: 'EMAIL',
+        notificationType: 'SUBSCRIPTION_PAYMENT_REVERSED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => p.isChargeback
+            ? 'Tu banco revirtió un pago de tu suscripción en Booking Sport'
+            : 'Reembolsamos un pago de tu suscripción en Booking Sport',
+        html: (p) => subscriptionPaymentReversedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_LINK]: {
+        channel: 'EMAIL',
+        notificationType: 'PENDING_PAYMENT',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Completa el pago de tu plan ${p.planName} en Booking Sport`,
+        html: (p) => subscriptionPaymentLinkTemplate(p),
+        actionUrl: (p) => p.paymentUrl,
+        actionText: () => 'Pagar mi plan',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
     },
 };

@@ -15,6 +15,18 @@ export const findByGatewayInvoiceId = async (gatewayInvoiceId: string, transacti
     return SaaSInvoice.findOne({ where: { gateway_invoice_id: gatewayInvoiceId }, transaction });
 };
 
+export const existsBySubscriptionId = async (subscriptionId: number, transaction: Transaction) => {
+    return (await SaaSInvoice.count({ where: { subscription_id: subscriptionId }, transaction })) > 0;
+};
+
+export const findByGatewayPaymentId = async (gatewayPaymentId: string) => {
+    return SaaSInvoice.findOne({ where: { gateway_payment_id: gatewayPaymentId } });
+};
+
 export const create = async (data: CreationAttributes<SaaSInvoice>, transaction: Transaction) => {
     return SaaSInvoice.create(data, { transaction });
+};
+
+export const update = async (invoice: SaaSInvoice, data: Partial<CreationAttributes<SaaSInvoice>>, transaction: Transaction) => {
+    return invoice.update(data, { transaction });
 };

@@ -23,6 +23,7 @@ export class SaaSSubscription extends Model<InferAttributes<SaaSSubscription>, I
     declare gateway_payment_id: string | null;
     declare gateway_payer_email: string | null;
     declare gateway_subscription_id: string | null;
+    declare payment_link_expires_at: CreationOptional<Date | null>;
     declare gateway_card_brand: CreationOptional<string | null>;
     declare gateway_card_type: CreationOptional<string | null>;
     declare gateway_card_last_four: CreationOptional<string | null>;
@@ -95,6 +96,11 @@ SaaSSubscription.init({
         type: DataTypes.STRING(100),
         allowNull: true,
         comment: 'Email del pagador registrado en la pasarela'
+    },
+    payment_link_expires_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        comment: 'Vencimiento del link de pago pendiente'
     },
     gateway_subscription_id: {
         type: DataTypes.STRING(100),

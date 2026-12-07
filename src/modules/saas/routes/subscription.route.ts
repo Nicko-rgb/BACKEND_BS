@@ -1,9 +1,11 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { updateCardSchema } from '../dto/subscription.schema';
+import { purchasePlanSchema, updateCardSchema } from '../dto/subscription.schema';
 import { paginationQuerySchema } from '../../../shared/dto/pagination.schema';
-import { cancelSubscription, listInvoices, reactivateSubscription, syncGateway, updatePaymentCard } from '../controllers/subscription.controller';
+import {
+    cancelSubscription, listInvoices, purchasePlan, reactivateSubscription, resendPaymentLink, syncGateway, updatePaymentCard,
+} from '../controllers/subscription.controller';
 
 const router = createRouter();
 
@@ -39,6 +41,29 @@ router.post('/:tenantId/reactivate',
     resolveAuthorization('subscription.manage'),
     validatePublicId('tenantId'),
     reactivateSubscription
+);
+
+/**
+ * @route POST /api/v2/saas/subscription/:tenantId/payment-link
+ * @desc  Reenvía al dueño el link de pago vigente de la suscripción pendiente
+ * @access subscription.manage + ser el dueño de la empresa (lo valida el service)
+ */
+router.post('/:tenantId/payment-link',
+    resolveAuthorization('subscription.manage'),
+    validatePublicId('tenantId'),
+    resendPaymentLink
+);
+
+/**
+ * @route POST /api/v2/saas/subscription/:tenantId/purchase
+ * @desc  Adquirir plan sin suscripción vigente: elige plan y período, se envía un link de pago nuevo
+ * @access subscription.manage + ser el dueño de la empresa (lo valida el service)
+ */
+router.post('/:tenantId/purchase',
+    resolveAuthorization('subscription.manage'),
+    validatePublicId('tenantId'),
+    validateDTO(purchasePlanSchema),
+    purchasePlan
 );
 
 /**

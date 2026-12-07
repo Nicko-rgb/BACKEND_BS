@@ -1,6 +1,6 @@
 import { WebhookSignatureValidator, InvalidWebhookSignatureError } from 'mercadopago';
 import sequelize from '../../../config/db';
-import { PreApproval, client as mpClient, getAuthorizedPayment, getPaymentCard, searchAuthorizedPayments } from '../../../config/mercadopago';
+import { Payment, PreApproval, client as mpClient, getAuthorizedPayment, getPaymentCard, searchAuthorizedPayments } from '../../../config/mercadopago';
 import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
@@ -8,7 +8,8 @@ import * as CompanyRepository from '../../companys/repository/company.repository
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { NotFoundError, UnauthorizedError } from '../../../shared/errors/CustomErrors';
-import { markCanceled } from './subscriptionLifecycle.service';
+import { closeOnGateway, markCanceled, notifyPaymentReversed, notifySubscriptionNotice } from './subscriptionLifecycle.service';
+import { SAAS_CURRENCY } from './saasCheckout.service';
 import logger from '../../../config/logger';
 import { readErrorProp } from '../../../shared/errors/errorUtils';
 import type { Transaction } from 'sequelize';
@@ -16,11 +17,28 @@ import type { SaaSSubscription } from '../database/models';
 import type { Company } from '../../companys/database/models';
 import type { WebhookNotification } from '../interfaces/webhook.interface';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Diferencia máxima aceptada entre el próximo cobro de MercadoPago y el fin de período calculado.
+const NEXT_PAYMENT_TOLERANCE_MS = 7 * DAY_MS;
+
+// Suma uno o doce meses; si el día no existe en el mes destino usa su último día (31 ene → 28 feb).
 const addBillingPeriod = (start: Date, billingPeriod: string | null): Date => {
     const end = new Date(start);
-    end.setMonth(end.getMonth() + (billingPeriod === 'yearly' ? 12 : 1));
+    end.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + (billingPeriod === 'yearly' ? 12 : 1));
+    const lastDay = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
+    end.setUTCDate(Math.min(start.getUTCDate(), lastDay));
     return end;
 };
+
+// Fin del período: el próximo cobro programado en MercadoPago, o el calculado si no coincide con este ciclo.
+const resolvePeriodEnd = (periodStart: Date, billingPeriod: string | null, nextPaymentDate: Date | null): Date => {
+    const computedEnd = addBillingPeriod(periodStart, billingPeriod);
+    const isSameCycle = nextPaymentDate && Math.abs(nextPaymentDate.getTime() - computedEnd.getTime()) <= NEXT_PAYMENT_TOLERANCE_MS;
+    return isSameCycle ? nextPaymentDate : computedEnd;
+};
+
+const toDate = (value: string | null | undefined): Date | null => (value ? new Date(value) : null);
 
 // Activa la empresa titular tras el primer cobro aprobado.
 const activatePrimaryCompany = async (companyId: number, transaction: Transaction): Promise<Company | null> => {
@@ -46,10 +64,10 @@ const notifyActivation = async (company: Company, planName: string) => {
 };
 
 /**
- * Cobro aprobado: factura (una por cobro, idempotente), período extendido, tarjeta vigente y
- * suscripción ACTIVE. Con el primer cobro se activa la empresa titular.
+ * Cobro aprobado: factura (una por cobro, idempotente), período hasta el próximo cobro de MercadoPago y suscripción ACTIVE.
+ * El primer cobro activa la empresa; una nueva suscripción o un pago atrasado avisan que volvió el acceso.
  */
-const registerApprovedCharge = async (subscription: SaaSSubscription, charge: MpAuthorizedPayment): Promise<void> => {
+const registerApprovedCharge = async (subscription: SaaSSubscription, charge: MpAuthorizedPayment, nextPaymentDate: Date | null): Promise<void> => {
     const gatewayInvoiceId = String(charge.id);
     const companyId = subscription.subscriptionCompanies?.find((link) => link.is_primary)?.company_id;
     const plan = subscription.plan;
@@ -57,16 +75,23 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
         logger.error(`[MP Webhook] Suscripción ${subscription.subscription_id} sin empresa titular o plan`);
         return;
     }
+    if (charge.currency_id !== SAAS_CURRENCY) {
+        logger.error(`[MP Webhook] Cobro ${gatewayInvoiceId} en ${charge.currency_id}, se esperaba ${SAAS_CURRENCY} — no registrado`);
+        return;
+    }
 
-    const activated = await sequelize.transaction(async (transaction) => {
+    const registered = await sequelize.transaction(async (transaction) => {
         const locked = await SaaSSubscriptionRepository.lockById(Number(subscription.subscription_id), transaction);
-        if (!locked || await SaaSInvoiceRepository.findByGatewayInvoiceId(gatewayInvoiceId, transaction)) return undefined;
+        if (!locked || await SaaSInvoiceRepository.findByGatewayInvoiceId(gatewayInvoiceId, transaction)) return null;
 
         const isFirstCharge = locked.status === 'PENDING';
+        const isResubscription = isFirstCharge && await SaaSInvoiceRepository.existsBySubscriptionId(Number(locked.subscription_id), transaction);
+        const isRecovered = locked.status === 'PAST_DUE' || isResubscription;
         const periodStart = new Date(charge.debit_date ?? charge.date_created ?? Date.now());
-        const periodEnd = addBillingPeriod(periodStart, locked.billing_period);
+        const currentStart = locked.current_period_start;
         const currentEnd = locked.current_period_end;
-        const isLatestCharge = !currentEnd || periodEnd >= currentEnd;
+        const isLatestCharge = !currentStart || periodStart >= currentStart;
+        const periodEnd = resolvePeriodEnd(periodStart, locked.billing_period, isLatestCharge ? nextPaymentDate : null);
         const card = isLatestCharge && charge.payment ? await getPaymentCard(String(charge.payment.id)) : null;
 
         await SaaSInvoiceRepository.create({
@@ -79,11 +104,12 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             period_start: periodStart,
             period_end: periodEnd,
             amount: String(charge.transaction_amount),
-            currency: charge.currency_id,
+            currency: SAAS_CURRENCY,
             status: 'PAID',
-            type: isFirstCharge ? 'INITIAL' : 'SELF_RENEWAL',
+            type: isResubscription ? 'RESUBSCRIPTION' : isFirstCharge ? 'INITIAL' : 'SELF_RENEWAL',
             gateway: 'MERCADOPAGO',
             gateway_invoice_id: gatewayInvoiceId,
+            gateway_payment_id: charge.payment ? String(charge.payment.id) : null,
             payer_email: locked.gateway_payer_email,
             paid_at: new Date(),
         }, transaction);
@@ -92,8 +118,9 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             status: locked.status === 'CANCELED' ? 'CANCELED' : 'ACTIVE',
             is_effective: true,
             gateway_payment_id: charge.payment ? String(charge.payment.id) : locked.gateway_payment_id,
-            current_period_start: isFirstCharge ? periodStart : locked.current_period_start,
-            current_period_end: currentEnd && currentEnd > periodEnd ? currentEnd : periodEnd,
+            current_period_start: isLatestCharge ? periodStart : currentStart,
+            current_period_end: isLatestCharge || !currentEnd ? periodEnd : currentEnd,
+            ...(isFirstCharge && { payment_link_expires_at: null }),
             ...(card && {
                 gateway_card_brand: card.brand,
                 gateway_card_type: card.type,
@@ -101,12 +128,17 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             }),
         }, transaction);
 
-        return isFirstCharge ? activatePrimaryCompany(Number(companyId), transaction) : null;
+        const activatedCompany = isFirstCharge && !isResubscription ? await activatePrimaryCompany(Number(companyId), transaction) : null;
+        return { activatedCompany, isRecovered };
     });
 
-    if (activated === undefined) return;
+    if (!registered) return;
     logger.info(`[MP Webhook] Cobro ${gatewayInvoiceId} aprobado para la suscripción ${subscription.subscription_id}`);
-    if (activated) await notifyActivation(activated, plan.name);
+    if (registered.activatedCompany) await notifyActivation(registered.activatedCompany, plan.name);
+    if (registered.isRecovered) {
+        const recovered = await SaaSSubscriptionRepository.findWithPlanById(Number(subscription.subscription_id));
+        if (recovered) await notifySubscriptionNotice(NotificationEvents.SUBSCRIPTION_PAYMENT_RECOVERED, recovered);
+    }
 };
 
 /**
@@ -128,9 +160,10 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
         return;
     }
 
+    const nextPaymentDate = toDate(preapproval.next_payment_date);
     const charges = await searchAuthorizedPayments(preapprovalId);
     for (const charge of charges.filter((item) => item.payment?.status === 'approved')) {
-        await registerApprovedCharge(subscription, charge);
+        await registerApprovedCharge(subscription, charge, nextPaymentDate);
     }
 
     const isStopped = preapproval.status === 'paused' || preapproval.status === 'cancelled';
@@ -139,7 +172,7 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
     }
 };
 
-// Cobro recurrente: aprobado → factura; rechazado → PAST_DUE sin quitar la vigencia (MercadoPago reintenta).
+// Cobro recurrente: aprobado → factura; rechazado → PAST_DUE sin quitar la vigencia y aviso al dueño (MercadoPago reintenta).
 const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> => {
     const charge = await getAuthorizedPayment(authorizedPaymentId);
     // Recién creado, MercadoPago puede no devolverlo aún: sin 2xx reintenta el aviso.
@@ -152,7 +185,8 @@ const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> =
     }
 
     if (charge.payment?.status === 'approved') {
-        await registerApprovedCharge(subscription, charge);
+        const preapproval = await new PreApproval(mpClient).get({ id: charge.preapproval_id });
+        await registerApprovedCharge(subscription, charge, toDate(preapproval.next_payment_date));
         return;
     }
 
@@ -160,15 +194,55 @@ const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> =
     if (isRejected && subscription.status === 'ACTIVE') {
         await SaaSSubscriptionRepository.update(subscription, { status: 'PAST_DUE' });
         logger.info(`[MP Webhook] Cobro ${authorizedPaymentId} rechazado — suscripción ${subscription.subscription_id} en PAST_DUE`);
+        await notifySubscriptionNotice(NotificationEvents.SUBSCRIPTION_PAYMENT_FAILED, subscription);
         return;
     }
 
     logger.info(`[MP Webhook] Cobro ${authorizedPaymentId} en estado "${charge.status}" / pago "${charge.payment?.status}" — sin cambios`);
 };
 
+const REVERSED_INVOICE_STATUS: Record<string, string> = { refunded: 'REFUNDED', charged_back: 'CHARGED_BACK' };
+
+const formatAmount = (amount: string, currency: string) => new Intl.NumberFormat('es-PE', { style: 'currency', currency }).format(Number(amount));
+
+/**
+ * Pago reembolsado o con contracargo: anula su factura y, si pagaba el período actual, quita la vigencia
+ * (PAST_DUE hasta el próximo cobro aprobado; si estaba cancelada, la cierra en MercadoPago) y avisa al dueño.
+ */
+const syncPaymentReversal = async (paymentId: string): Promise<void> => {
+    const invoice = await SaaSInvoiceRepository.findByGatewayPaymentId(paymentId);
+    if (!invoice) return;
+    const payment = await new Payment(mpClient).get({ id: paymentId });
+    const reversedStatus = REVERSED_INVOICE_STATUS[payment.status ?? ''];
+    if (!reversedStatus || invoice.status === reversedStatus) return;
+
+    const revoked = await sequelize.transaction(async (transaction) => {
+        const subscription = await SaaSSubscriptionRepository.lockById(Number(invoice.subscription_id), transaction);
+        await SaaSInvoiceRepository.update(invoice, { status: reversedStatus }, transaction);
+        const paysCurrentPeriod = subscription?.is_effective && subscription.current_period_start?.getTime() === invoice.period_start.getTime();
+        if (!subscription || !paysCurrentPeriod) return null;
+        await SaaSSubscriptionRepository.update(subscription, {
+            is_effective: false,
+            status: subscription.status === 'CANCELED' ? 'CANCELED' : 'PAST_DUE',
+        }, transaction);
+        return subscription;
+    });
+
+    logger.warn(`[MP Webhook] Pago ${paymentId} ${payment.status} — factura ${invoice.invoice_id} en ${reversedStatus}${revoked ? `, suscripción ${revoked.subscription_id} sin vigencia` : ''}`);
+    if (revoked?.status === 'CANCELED') await closeOnGateway(revoked);
+
+    const subscription = await SaaSSubscriptionRepository.findWithPlanById(Number(invoice.subscription_id));
+    if (!subscription) return;
+    await notifyPaymentReversed(subscription, {
+        amount: formatAmount(invoice.amount, invoice.currency),
+        isChargeback: reversedStatus === 'CHARGED_BACK',
+        access: !revoked ? 'KEPT' : revoked.status === 'CANCELED' ? 'ENDED' : 'SUSPENDED',
+    });
+};
+
 /**
  * Entrada del webhook: valida la firma (`MP_WEBHOOK_SECRET`) y despacha por tipo de aviso —
- * `subscription_preapproval` (estado de la suscripción) y `subscription_authorized_payment` (cada cobro).
+ * `subscription_preapproval` (estado), `subscription_authorized_payment` (cada cobro) y `payment` (reembolsos y contracargos).
  */
 export const handleWebhook = async ({ dataId, type, xSignature, xRequestId }: WebhookNotification): Promise<void> => {
     try {
@@ -193,6 +267,7 @@ export const handleWebhook = async ({ dataId, type, xSignature, xRequestId }: We
 
     if (type === 'subscription_preapproval') return syncPreapproval(dataId);
     if (type === 'subscription_authorized_payment') return syncRecurringCharge(dataId);
+    if (type === 'payment') return syncPaymentReversal(dataId);
 
     logger.info(`[MP Webhook] Evento ignorado: ${type}`);
 };

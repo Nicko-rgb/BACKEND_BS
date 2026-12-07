@@ -9,6 +9,12 @@ export const NotificationEvents = {
     SUBSCRIPTION_CANCELED: 'SUBSCRIPTION_CANCELED',
     SUBSCRIPTION_ENDED: 'SUBSCRIPTION_ENDED',
     SUBSCRIPTION_REACTIVATED: 'SUBSCRIPTION_REACTIVATED',
+    SUBSCRIPTION_CARD_UPDATED: 'SUBSCRIPTION_CARD_UPDATED',
+    SUBSCRIPTION_PAYMENT_FAILED: 'SUBSCRIPTION_PAYMENT_FAILED',
+    SUBSCRIPTION_SUSPENDED: 'SUBSCRIPTION_SUSPENDED',
+    SUBSCRIPTION_PAYMENT_RECOVERED: 'SUBSCRIPTION_PAYMENT_RECOVERED',
+    SUBSCRIPTION_PAYMENT_REVERSED: 'SUBSCRIPTION_PAYMENT_REVERSED',
+    SUBSCRIPTION_PAYMENT_LINK: 'SUBSCRIPTION_PAYMENT_LINK',
 } as const;
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
@@ -21,6 +27,7 @@ export interface CompanyPendingPaymentPayload {
     companyName: string;
     planName: string;
     paymentUrl: string;
+    expiresInDays: number;
     tenantId: string;
     createdBy: number;
 }
@@ -52,7 +59,7 @@ export interface PasswordChangedPayload {
     loginUrl: string;
 }
 
-// Aviso al dueño sobre su plan: cancelado (sigue vigente hasta periodEnd) o finalizado.
+// Aviso al dueño sobre su suscripción (cancelación, fin, reactivación, cobros); periodEnd ya formateada.
 export interface SubscriptionNoticePayload {
     ownerId: number;
     ownerEmail: string;
@@ -65,6 +72,24 @@ export interface SubscriptionNoticePayload {
     createdBy: number;
 }
 
+// Aviso de cambio de tarjeta de la suscripción — cardLabel nunca lleva más que marca y últimos 4 dígitos.
+export interface SubscriptionCardUpdatedPayload extends SubscriptionNoticePayload {
+    cardLabel: string;
+}
+
+// Aviso de pago reembolsado o con contracargo — `access` indica si el dueño perdió el acceso.
+export interface SubscriptionPaymentReversedPayload extends SubscriptionNoticePayload {
+    amount: string;
+    isChargeback: boolean;
+    access: 'KEPT' | 'SUSPENDED' | 'ENDED';
+}
+
+// Link de pago de una suscripción pendiente (reenvío o plan adquirido desde el panel).
+export interface SubscriptionPaymentLinkPayload extends SubscriptionNoticePayload {
+    paymentUrl: string;
+    expiresInDays: number;
+}
+
 // Payload de cada evento — uno nuevo agrega su interface arriba y una entrada acá.
 export interface NotificationPayloads {
     [NotificationEvents.COMPANY_PENDING_PAYMENT]: CompanyPendingPaymentPayload;
@@ -74,4 +99,10 @@ export interface NotificationPayloads {
     [NotificationEvents.SUBSCRIPTION_CANCELED]: SubscriptionNoticePayload;
     [NotificationEvents.SUBSCRIPTION_ENDED]: SubscriptionNoticePayload;
     [NotificationEvents.SUBSCRIPTION_REACTIVATED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_CARD_UPDATED]: SubscriptionCardUpdatedPayload;
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_FAILED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_SUSPENDED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_RECOVERED]: SubscriptionNoticePayload;
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_REVERSED]: SubscriptionPaymentReversedPayload;
+    [NotificationEvents.SUBSCRIPTION_PAYMENT_LINK]: SubscriptionPaymentLinkPayload;
 }

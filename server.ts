@@ -63,7 +63,7 @@ process.on('unhandledRejection', (reason) => {
 const REQUIRED_ENV_VARS = [
     'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'MAIL_FROM',
     'JWT_SECRET', 'JWT_EXPIRES', 'JWT_EXPIRES_BOOKING', 'CORS_ORIGIN', 'PORT', 'NODE_ENV', 'MP_CREDENTIALS_ENCRYPTION_KEY',
-    'FRONT_ADMIN_BOOKING', 'FRONT_BOOKING_APP',
+    'FRONT_ADMIN_BOOKING', 'FRONT_BOOKING_APP', 'MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'MP_ENV',
 ];
 const missingVars = REQUIRED_ENV_VARS.filter(v => !process.env[v]);
 if (missingVars.length > 0) {

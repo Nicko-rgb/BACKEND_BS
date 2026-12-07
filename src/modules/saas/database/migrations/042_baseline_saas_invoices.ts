@@ -79,12 +79,12 @@ const migration: MigrationFile = {
                 type: DataTypes.STRING(20),
                 allowNull: false,
                 defaultValue: 'PAID',
-                comment: "'PAID' | 'GRANTED'"
+                comment: "'PAID' | 'GRANTED' | 'REFUNDED' | 'CHARGED_BACK'"
             },
             type: {
                 type: DataTypes.STRING(20),
                 allowNull: false,
-                comment: "'INITIAL' | 'SELF_RENEWAL' | 'ADMIN_CHANGE' | 'MANUAL'"
+                comment: "'INITIAL' | 'RESUBSCRIPTION' | 'SELF_RENEWAL' | 'ADMIN_CHANGE' | 'MANUAL'"
             },
             gateway: {
                 type: DataTypes.STRING(30),
@@ -95,6 +95,11 @@ const migration: MigrationFile = {
                 type: DataTypes.STRING(100),
                 allowNull: true,
                 comment: 'ID del cobro en la pasarela (authorized_payment en MercadoPago)'
+            },
+            gateway_payment_id: {
+                type: DataTypes.STRING(100),
+                allowNull: true,
+                comment: 'ID del pago en la pasarela (payment en MercadoPago)'
             },
             payer_email: {
                 type: DataTypes.STRING(100),
@@ -121,6 +126,7 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_saas_invoices', ['subscription_id'], { transaction });
         // Un cobro de la pasarela genera una sola factura, aunque el webhook llegue repetido.
         await queryInterface.addIndex('dsg_bss_saas_invoices', ['gateway_invoice_id'], { transaction, unique: true, name: 'unique_saas_invoice_gateway_id' });
+        await queryInterface.addIndex('dsg_bss_saas_invoices', ['gateway_payment_id'], { transaction });
     },
 
     async down(queryInterface, _sequelize, transaction) {

@@ -235,7 +235,7 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
         try {
             const plan = await SaaSPlanRepository.findById(coverage.planId);
             const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, planInput!.billing_period, ownerData.ownerEmail);
-            paymentLink = await notify(NotificationEvents.COMPANY_PENDING_PAYMENT, '[Company Pending Payment]', { ...ownerData, paymentUrl }) ? 'SENT' : 'FAILED';
+            paymentLink = await notify(NotificationEvents.COMPANY_PENDING_PAYMENT, '[Company Pending Payment]', { ...ownerData, paymentUrl, expiresInDays: SaaSCheckoutService.PAYMENT_LINK_DAYS }) ? 'SENT' : 'FAILED';
         } catch (err) {
             paymentLink = 'FAILED';
             logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });

@@ -84,6 +84,11 @@ const migration: MigrationFile = {
                 allowNull: true,
                 comment: 'Email del pagador registrado en la pasarela'
             },
+            payment_link_expires_at: {
+                type: DataTypes.DATE,
+                allowNull: true,
+                comment: 'Vencimiento del link de pago pendiente; null si ya se pagó o se invalidó'
+            },
             gateway_card_brand: {
                 type: DataTypes.STRING(30),
                 allowNull: true,

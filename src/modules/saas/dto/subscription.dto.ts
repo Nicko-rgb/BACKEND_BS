@@ -40,6 +40,7 @@ export const toSubscriptionDto = (subscription: SaaSSubscription, primaryCompany
         type: subscription.gateway_card_type,
         lastFour: subscription.gateway_card_last_four,
     } : null,
+    paymentLinkExpiresAt: subscription.payment_link_expires_at,
     currentPeriodStart: subscription.current_period_start,
     currentPeriodEnd: subscription.current_period_end,
     // Fecha estimada del próximo ciclo; aún no representa una factura emitida.
