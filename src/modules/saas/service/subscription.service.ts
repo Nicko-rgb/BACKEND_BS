@@ -216,15 +216,15 @@ export const purchasePlan = async (tenantId: string, data: PurchasePlanInput, us
     const notice = await findOwnerNotice(subscription);
     const previousLinkId = await findPreviousLinkToCancel(subscription);
 
-    await SaaSSubscriptionRepository.update(subscription, {
-        plan_id: plan.plan_id,
-        billing_period: data.billingPeriod,
-        status: 'PENDING',
-        cancel_at_period_end: false,
-    });
+    await SaaSSubscriptionRepository.update(subscription, { status: 'PENDING', cancel_at_period_end: false });
     if (previousLinkId) {
         await callGateway('cancelar el link anterior de', subscription.subscription_id, () => cancelPreapproval(previousLinkId))();
     }
+    await SaaSSubscriptionRepository.update(subscription, {
+        plan_id: plan.plan_id,
+        billing_period: data.billingPeriod,
+        payment_link_expires_at: null,
+    });
     const paymentUrl = await createPaymentLink(subscription, plan, data.billingPeriod, notice.ownerEmail);
     await sendPaymentLink(subscription, { ...notice, planName: plan.name }, paymentUrl);
 };

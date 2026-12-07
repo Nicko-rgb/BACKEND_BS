@@ -7,7 +7,7 @@ import type { SaaSSubscription } from '../database/models';
 import type { SaaSPlan } from '../database/models';
 
 // Nombre que ve el dueño en el checkout y en el comprobante de MercadoPago.
-const BRAND_NAME = 'Redepor';
+const BRAND_NAME = 'Booking Sport';
 // Los planes SaaS se cobran siempre en soles, sin importar el país de la empresa.
 export const SAAS_CURRENCY = 'PEN';
 export const PAYMENT_LINK_DAYS = 3;
@@ -22,6 +22,17 @@ const billingPeriodToRecurring = (billingPeriod: string) => (
 const resolvePayerEmail = (ownerEmail: string): string => (
     isSandbox && process.env.MP_TEST_PAYER_EMAIL ? process.env.MP_TEST_PAYER_EMAIL : ownerEmail
 );
+
+// Reintenta hasta 2 veces la llamada cuando MercadoPago responde 429.
+const retryOnRateLimit = async <T>(call: () => Promise<T>, attempt = 1): Promise<T> => {
+    try {
+        return await call();
+    } catch (error: unknown) {
+        if (attempt > 2 || Number(readErrorProp(error, 'status')) !== 429) throw error;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+        return retryOnRateLimit(call, attempt + 1);
+    }
+};
 
 /**
  * Crea la suscripción recurrente (Preapproval) en estado pending y devuelve el link (`init_point`)
@@ -42,16 +53,16 @@ export const createPaymentLink = async (
 
     let response;
     try {
-        response = await new PreApproval(mpClient).create({
+        response = await retryOnRateLimit(() => new PreApproval(mpClient).create({
             body: {
-                reason: `Suscripción ${BRAND_NAME} ${plan.name} — ${billingPeriod === 'yearly' ? 'Anual' : 'Mensual'}`,
+                reason: `Suscripción a ${BRAND_NAME} ${plan.name} — ${billingPeriod === 'yearly' ? 'Anual' : 'Mensual'}`,
                 payer_email: mpPayerEmail,
                 external_reference: String(subscription.subscription_id),
                 back_url: process.env.FRONT_ADMIN_BOOKING as string,
                 auto_recurring: autoRecurring,
                 status: 'pending',
             },
-        });
+        }));
     } catch (mpError: unknown) {
         logger.error(`[MP Preapproval] Error creando link de pago para subscription_id=${subscription.subscription_id}`, {
             status: readErrorProp(mpError, 'status'),
