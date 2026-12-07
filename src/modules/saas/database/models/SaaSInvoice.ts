@@ -28,6 +28,7 @@ export class SaaSInvoice extends Model<InferAttributes<SaaSInvoice>, InferCreati
     declare type: string;
     declare gateway: string;
     declare gateway_invoice_id: string | null;
+    declare gateway_payment_id: CreationOptional<string | null>;
     declare payer_email: string | null;
     declare paid_at: Date | null;
     declare readonly created_at: CreationOptional<Date>;
@@ -105,12 +106,12 @@ SaaSInvoice.init({
         type: DataTypes.STRING(20),
         allowNull: false,
         defaultValue: 'PAID',
-        comment: "'PAID' | 'GRANTED'"
+        comment: "'PAID' | 'GRANTED' | 'REFUNDED' | 'CHARGED_BACK'"
     },
     type: {
         type: DataTypes.STRING(20),
         allowNull: false,
-        comment: "'INITIAL' | 'SELF_RENEWAL' | 'ADMIN_CHANGE' | 'MANUAL'"
+        comment: "'INITIAL' | 'RESUBSCRIPTION' | 'SELF_RENEWAL' | 'ADMIN_CHANGE' | 'MANUAL'"
     },
     gateway: {
         type: DataTypes.STRING(30),
@@ -121,6 +122,11 @@ SaaSInvoice.init({
         type: DataTypes.STRING(100),
         allowNull: true,
         comment: 'ID del cobro en la pasarela'
+    },
+    gateway_payment_id: {
+        type: DataTypes.STRING(100),
+        allowNull: true,
+        comment: 'ID del pago en la pasarela'
     },
     payer_email: {
         type: DataTypes.STRING(100),

@@ -9,7 +9,9 @@ import type { SaaSPlan } from '../database/models';
 // Nombre que ve el dueño en el checkout y en el comprobante de MercadoPago.
 const BRAND_NAME = 'Redepor';
 // Los planes SaaS se cobran siempre en soles, sin importar el país de la empresa.
-const SAAS_CURRENCY = 'PEN';
+export const SAAS_CURRENCY = 'PEN';
+export const PAYMENT_LINK_DAYS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // MercadoPago no tiene `frequency_type: 'years'`: el plan anual se cobra cada 12 meses.
 const billingPeriodToRecurring = (billingPeriod: string) => (
@@ -65,7 +67,11 @@ export const createPaymentLink = async (
         throw new BadRequestError('MercadoPago no devolvió un link de pago válido.');
     }
 
-    await SaaSSubscriptionRepository.update(subscription, { gateway_subscription_id: response.id, gateway_payer_email: mpPayerEmail });
+    await SaaSSubscriptionRepository.update(subscription, {
+        gateway_subscription_id: response.id,
+        gateway_payer_email: mpPayerEmail,
+        payment_link_expires_at: new Date(Date.now() + PAYMENT_LINK_DAYS * DAY_MS),
+    });
 
     return response.init_point;
 };

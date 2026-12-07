@@ -11,3 +11,14 @@ export const updateCardSchema = Joi.object({
     lastFour: Joi.string().pattern(/^\d{4}$/).required()
         .messages({ 'any.required': 'Los últimos 4 dígitos son requeridos', 'string.pattern.base': 'Los últimos 4 dígitos no son válidos' }),
 });
+
+export const purchasePlanSchema = Joi.object({
+    planPublicId: Joi.string().guid().required().messages({
+        'string.guid': 'El plan elegido no es válido.',
+        'any.required': 'Elige un plan.',
+    }),
+    billingPeriod: Joi.string().valid('monthly', 'yearly').required().messages({
+        'any.only': 'Elige si pagarás mensual o anual.',
+        'any.required': 'Elige si pagarás mensual o anual.',
+    }),
+});

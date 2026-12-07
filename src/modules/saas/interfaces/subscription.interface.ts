@@ -13,6 +13,11 @@ export const SUBSCRIPTION_STATUSES = [
 export type SubscriptionStatus = typeof SUBSCRIPTION_STATUSES[number];
 
 // Tarjeta nueva de la suscripción, tokenizada por el Brick de MercadoPago.
+export interface PurchasePlanInput {
+    planPublicId: string;
+    billingPeriod: 'monthly' | 'yearly';
+}
+
 export interface UpdateCardInput {
     cardToken: string;
     paymentMethodId: string;

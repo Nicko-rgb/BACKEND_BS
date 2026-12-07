@@ -131,20 +131,25 @@ export const update = async (subscription: SaaSSubscription, data: Partial<Infer
     return subscription.update(data, { transaction });
 };
 
+// Suscripciones pendientes cuyo link de pago ya venció.
+export const findExpiredPaymentLinks = async (now = new Date()) => {
+    return SaaSSubscription.findAll({
+        where: { status: 'PENDING', gateway_subscription_id: { [Op.ne]: null }, payment_link_expires_at: { [Op.lte]: now } },
+    });
+};
+
+const RECURRING_MP = { gateway: 'MERCADOPAGO', status: { [Op.in]: ['ACTIVE', 'PAST_DUE'] } };
+
 /**
  * Quita la vigencia a las suscripciones cuyo período terminó. Las de MercadoPago activas o con
- * cobro rechazado esperan `graceDays` mientras la pasarela reintenta; las canceladas, al terminar el período.
+ * cobro rechazado, solo si terminaron antes de `chargeLimit`; el resto, al terminar el período.
  */
-export const expireEffectiveSubscriptions = async (graceDays: number, now = new Date()): Promise<number> => {
-    const graceLimit = new Date(now);
-    graceLimit.setDate(graceLimit.getDate() - graceDays);
-    const isRecurring = { gateway: 'MERCADOPAGO', status: { [Op.in]: ['ACTIVE', 'PAST_DUE'] } };
-
+export const expireEffectiveSubscriptions = async (chargeLimit: Date, now = new Date()): Promise<number> => {
     const [canceled] = await SaaSSubscription.update({ is_effective: false }, {
         where: { is_effective: true, status: 'CANCELED', current_period_end: { [Op.lte]: now } },
     });
     const [recurring] = await SaaSSubscription.update({ is_effective: false, status: 'PAST_DUE' }, {
-        where: { is_effective: true, ...isRecurring, current_period_end: { [Op.lte]: graceLimit } },
+        where: { is_effective: true, ...RECURRING_MP, current_period_end: { [Op.lte]: chargeLimit } },
     });
     const [manual] = await SaaSSubscription.update({ is_effective: false, status: 'PAST_DUE' }, {
         where: {
@@ -155,6 +160,18 @@ export const expireEffectiveSubscriptions = async (graceDays: number, now = new 
         },
     });
     return canceled + recurring + manual;
+};
+
+// Suscripciones de MercadoPago aún vigentes sin cobro de renovación antes de `chargeLimit`, con su plan.
+export const findUnpaidEnded = async (chargeLimit: Date) => {
+    return SaaSSubscription.findAll({
+        where: { is_effective: true, ...RECURRING_MP, current_period_end: { [Op.lte]: chargeLimit } },
+        include: [{ association: 'plan' }],
+    });
+};
+
+export const findWithPlanById = async (subscriptionId: number) => {
+    return SaaSSubscription.findByPk(subscriptionId, { include: [{ association: 'plan' }] });
 };
 
 // Canceladas aún vigentes cuyo período terminó, con su plan (las que el job va a dar de baja).

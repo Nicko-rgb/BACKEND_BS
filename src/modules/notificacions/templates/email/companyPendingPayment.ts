@@ -5,10 +5,11 @@ export interface CompanyPendingPaymentData {
     companyName: string;
     planName: string;
     paymentUrl: string;
+    expiresInDays: number;
 }
 
 // Email al dueño con el link de MercadoPago para autorizar la suscripción de su empresa.
-export const companyPendingPaymentTemplate = ({ ownerName, companyName, planName, paymentUrl }: CompanyPendingPaymentData): string => base({
+export const companyPendingPaymentTemplate = ({ ownerName, companyName, planName, paymentUrl, expiresInDays }: CompanyPendingPaymentData): string => base({
     title: 'Activa tu empresa en Booking Sport',
     content: `
         <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">¡Hola, ${ownerName}!</h2>
@@ -26,6 +27,9 @@ export const companyPendingPaymentTemplate = ({ ownerName, companyName, planName
                 Activar mi empresa
             </a>
         </div>
+        <p style="margin:0 0 20px;font-size:13px;color:#64748b;text-align:center;">
+            Este link vence en ${expiresInDays === 1 ? '1 día' : `${expiresInDays} días`}.
+        </p>
         <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px 20px;margin-top:8px;">
             <p style="margin:0;font-size:13px;color:#166534;">
                 💳 Vas a cargar tu tarjeta directo en la página de MercadoPago — nunca pasa por Booking Sport.

@@ -34,6 +34,16 @@ export const reactivateSubscription = async (req: Request, res: Response) => {
     return ApiResponse.ok(res, toSubscriptionPeriodDto(result), 'Reactivaste tu suscripción. El cobro automático continuará al terminar el período actual.');
 };
 
+export const resendPaymentLink = async (req: Request, res: Response) => {
+    await SubscriptionService.resendPaymentLink(String(req.params.tenantId), req.user!);
+    return ApiResponse.ok(res, null, 'Te enviamos el link de pago a tu correo.');
+};
+
+export const purchasePlan = async (req: Request, res: Response) => {
+    await SubscriptionService.purchasePlan(String(req.params.tenantId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, null, 'Te enviamos el link de pago a tu correo. Tu suscripción se activará cuando se confirme el pago.');
+};
+
 export const updatePaymentCard = async (req: Request, res: Response) => {
     await SubscriptionService.updatePaymentCard(String(req.params.tenantId), req.validatedData, req.user!);
     return ApiResponse.ok(res, null, 'Actualizaste tu tarjeta. El próximo cobro de tu suscripción se hará con ella.');

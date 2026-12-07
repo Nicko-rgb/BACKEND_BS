@@ -57,6 +57,8 @@ export function createApp(): Express {
         max: process.env.NODE_ENV === 'production' ? 100 : 2000,
         standardHeaders: true,
         legacyHeaders: false,
+        // Sin límite para los webhooks de la pasarela.
+        skip: (req) => req.originalUrl.startsWith('/api/v2/saas/webhooks/'),
         message: { error: 'Demasiadas solicitudes desde esta IP, intenta en 15 minutos.' }
     });
 
