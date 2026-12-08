@@ -82,11 +82,6 @@ const migration: MigrationFile = {
                 defaultValue: false,
                 comment: 'Si una suscripción de este plan puede cubrir más de una empresa raíz (ver SaaSSubscriptionCompany)'
             },
-            has_stripe_connect: {
-                type: DataTypes.BOOLEAN,
-                defaultValue: false,
-                comment: 'Si el plan permite procesar pagos con tarjeta'
-            },
             features: {
                 type: DataTypes.JSONB,
                 allowNull: true,
@@ -95,16 +90,6 @@ const migration: MigrationFile = {
             is_active: {
                 type: DataTypes.BOOLEAN,
                 defaultValue: true
-            },
-            mp_plan_id_monthly: {
-                type: DataTypes.STRING(100),
-                allowNull: true,
-                comment: 'preapproval_plan_id del plan mensual en MercadoPago'
-            },
-            mp_plan_id_yearly: {
-                type: DataTypes.STRING(100),
-                allowNull: true,
-                comment: 'preapproval_plan_id del plan anual en MercadoPago'
             },
             created_at: {
                 type: DataTypes.DATE,

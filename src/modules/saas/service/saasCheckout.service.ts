@@ -1,6 +1,6 @@
 import { PreApproval, client as mpClient, isSandbox } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
-import { BadRequestError } from '../../../shared/errors/CustomErrors';
+import { BadRequestError, ServiceUnavailableError } from '../../../shared/errors/CustomErrors';
 import logger from '../../../config/logger';
 import { readErrorProp, toErrorMessage } from '../../../shared/errors/errorUtils';
 import type { SaaSSubscription } from '../database/models';
@@ -23,12 +23,14 @@ const resolvePayerEmail = (ownerEmail: string): string => (
     isSandbox && process.env.MP_TEST_PAYER_EMAIL ? process.env.MP_TEST_PAYER_EMAIL : ownerEmail
 );
 
+const isRateLimited = (error: unknown) => Number(readErrorProp(error, 'status')) === 429;
+
 // Reintenta hasta 2 veces la llamada cuando MercadoPago responde 429.
 const retryOnRateLimit = async <T>(call: () => Promise<T>, attempt = 1): Promise<T> => {
     try {
         return await call();
     } catch (error: unknown) {
-        if (attempt > 2 || Number(readErrorProp(error, 'status')) !== 429) throw error;
+        if (attempt > 2 || !isRateLimited(error)) throw error;
         await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
         return retryOnRateLimit(call, attempt + 1);
     }
@@ -71,6 +73,7 @@ export const createPaymentLink = async (
             apiResponse: readErrorProp(mpError, 'apiResponse'),
             requestSent: { payer_email: mpPayerEmail, auto_recurring: autoRecurring },
         });
+        if (isRateLimited(mpError)) throw new ServiceUnavailableError('MercadoPago no respondió. Intenta de nuevo en unos segundos.');
         throw new BadRequestError('No se pudo generar el link de pago con MercadoPago.');
     }
 

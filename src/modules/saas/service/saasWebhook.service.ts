@@ -1,6 +1,6 @@
 import { WebhookSignatureValidator, InvalidWebhookSignatureError } from 'mercadopago';
 import sequelize from '../../../config/db';
-import { Payment, PreApproval, client as mpClient, getAuthorizedPayment, getPaymentCard, searchAuthorizedPayments } from '../../../config/mercadopago';
+import { Payment, PreApproval, client as mpClient, getAuthorizedPayment, getPaymentDetails, searchAuthorizedPayments } from '../../../config/mercadopago';
 import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
@@ -92,7 +92,8 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
         const currentEnd = locked.current_period_end;
         const isLatestCharge = !currentStart || periodStart >= currentStart;
         const periodEnd = resolvePeriodEnd(periodStart, locked.billing_period, isLatestCharge ? nextPaymentDate : null);
-        const card = isLatestCharge && charge.payment ? await getPaymentCard(String(charge.payment.id)) : null;
+        const payment = charge.payment ? await getPaymentDetails(String(charge.payment.id)) : null;
+        const card = isLatestCharge ? payment?.card : null;
 
         await SaaSInvoiceRepository.create({
             subscription_id: Number(locked.subscription_id),
@@ -104,6 +105,7 @@ const registerApprovedCharge = async (subscription: SaaSSubscription, charge: Mp
             period_start: periodStart,
             period_end: periodEnd,
             amount: String(charge.transaction_amount),
+            gateway_fee: String(payment?.fee ?? 0),
             currency: SAAS_CURRENCY,
             status: 'PAID',
             type: isResubscription ? 'RESUBSCRIPTION' : isFirstCharge ? 'INITIAL' : 'SELF_RENEWAL',

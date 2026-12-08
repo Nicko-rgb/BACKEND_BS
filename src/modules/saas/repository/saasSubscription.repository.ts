@@ -46,7 +46,6 @@ export const findPlansByCompanyIds = async (companyIds: number[], transaction?: 
             currentPeriodEnd: subscription.current_period_end,
             allowsMultiCompany: plan.allows_multi_company,
             hasAdvancedReports: plan.has_advanced_reports,
-            hasStripeConnect: plan.has_stripe_connect,
             planId: plan.plan_id,
             planPublicId: plan.public_id,
             planName: plan.name,

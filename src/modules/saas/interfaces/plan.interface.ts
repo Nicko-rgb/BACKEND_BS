@@ -19,7 +19,6 @@ export interface CompanyPlanSummary {
     currentPeriodEnd: Date | null;
     allowsMultiCompany: boolean;
     hasAdvancedReports: boolean;
-    hasStripeConnect: boolean;
     planId: number;
     planPublicId: string;
     planName: string;
@@ -36,5 +35,5 @@ export interface CompanyPlanSummary {
 export type PlanLimitField = 'maxSubsidiaries' | 'maxSpaces' | 'maxUsers' | 'maxInvoicesMonthly';
 
 // Características booleanas que un plan puede incluir o no.
-export type PlanFeature = 'allowsMultiCompany' | 'hasAdvancedReports' | 'hasStripeConnect';
+export type PlanFeature = 'allowsMultiCompany' | 'hasAdvancedReports';
 

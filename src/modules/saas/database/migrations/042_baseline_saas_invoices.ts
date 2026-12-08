@@ -70,6 +70,12 @@ const migration: MigrationFile = {
                 type: DataTypes.DECIMAL(10, 2),
                 allowNull: false
             },
+            gateway_fee: {
+                type: DataTypes.DECIMAL(10, 2),
+                allowNull: false,
+                defaultValue: 0,
+                comment: 'Comisión que la pasarela descontó del cobro'
+            },
             currency: {
                 type: DataTypes.STRING(3),
                 allowNull: false,
