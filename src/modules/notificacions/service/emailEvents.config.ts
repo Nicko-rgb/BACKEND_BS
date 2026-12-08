@@ -20,6 +20,7 @@ type NotificationTypeDb = InferAttributes<Notification>['notification_type'];
 type RelatedEntityTypeDb = InferAttributes<Notification>['related_entity_type'];
 
 const adminPanelUrl = () => process.env.FRONT_ADMIN_BOOKING || 'http://localhost:3000';
+const supportUrl = () => `${adminPanelUrl()}/soporte`;
 
 export interface EmailEventConfig<P> {
     channel: 'EMAIL';
@@ -47,7 +48,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
         subject: (p) => `Activa tu empresa ${p.companyName} en Booking Sport`,
-        html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl, expiresInDays: p.expiresInDays }),
+        html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl, expiresInDays: p.expiresInDays, supportUrl: supportUrl() }),
         actionUrl: (p) => p.paymentUrl,
         actionText: () => 'Activar mi empresa',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
@@ -184,7 +185,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
         subject: (p) => `Completa el pago de tu plan ${p.planName} en Booking Sport`,
-        html: (p) => subscriptionPaymentLinkTemplate(p),
+        html: (p) => subscriptionPaymentLinkTemplate({ ...p, supportUrl: supportUrl() }),
         actionUrl: (p) => p.paymentUrl,
         actionText: () => 'Pagar mi plan',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),

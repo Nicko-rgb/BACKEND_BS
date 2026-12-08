@@ -166,6 +166,8 @@ const sendPaymentLink = async (subscription: SaaSSubscription, notice: Subscript
     logger.info(`[SubscriptionService] Suscripción ${subscription.subscription_id}: link de pago enviado al dueño`);
 };
 
+const PAYMENT_RECEIVED_MESSAGE = 'Ya recibimos tu pago y lo estamos confirmando con MercadoPago. Recarga la página en unos minutos.';
+
 // Reenvía al dueño el link de pago vigente de su suscripción pendiente, tal como lo devuelve MercadoPago.
 export const resendPaymentLink = async (tenantId: string, user: AuthenticatedUser): Promise<void> => {
     const subscription = await findOwnedSubscription(tenantId, user);
@@ -178,7 +180,7 @@ export const resendPaymentLink = async (tenantId: string, user: AuthenticatedUse
     const preapproval = await callGateway('consultar', subscription.subscription_id, () => new PreApproval(mpClient).get({ id: preapprovalId }))();
     if (preapproval.status === 'authorized') {
         await syncSubscription(preapprovalId);
-        throw new ConflictError('Ya recibimos tu pago. Recarga la página para ver tu suscripción activa.');
+        throw new ConflictError(PAYMENT_RECEIVED_MESSAGE);
     }
     if (preapproval.status !== 'pending' || !preapproval.init_point) {
         throw new ConflictError('Tu link de pago ya no está vigente. Elige tu plan con "Adquirir plan".');
@@ -187,7 +189,7 @@ export const resendPaymentLink = async (tenantId: string, user: AuthenticatedUse
     await sendPaymentLink(subscription, await findOwnerNotice(subscription), preapproval.init_point);
 };
 
-// Link anterior que hay que cancelar en MercadoPago; si entró un cobro por él, lo registra y corta.
+// Link anterior que hay que cancelar en MercadoPago; si ya fue pagado nunca se cancela: se sincroniza y corta.
 const findPreviousLinkToCancel = async (subscription: SaaSSubscription): Promise<string | null> => {
     const preapprovalId = subscription.gateway_subscription_id;
     if (!preapprovalId) return null;
@@ -197,8 +199,7 @@ const findPreviousLinkToCancel = async (subscription: SaaSSubscription): Promise
     if (preapproval.status === 'cancelled') return null;
     if (preapproval.status === 'authorized') {
         await callGateway('sincronizar', subscriptionId, () => syncSubscription(preapprovalId))();
-        const refreshed = await SaaSSubscriptionRepository.findWithPlanById(Number(subscriptionId));
-        if (refreshed?.is_effective) throw new ConflictError('Ya recibimos tu pago. Recarga la página para ver tu suscripción activa.');
+        throw new ConflictError(PAYMENT_RECEIVED_MESSAGE);
     }
     return preapprovalId;
 };

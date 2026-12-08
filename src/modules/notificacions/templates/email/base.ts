@@ -3,6 +3,17 @@ export interface EmailBaseOptions {
     content: string;
 }
 
+// Bloque "¿Tienes alguna duda?" con botón a la página de soporte del panel.
+export const supportContact = (supportUrl: string): string => `
+        <div style="text-align:center;margin-top:28px;padding-top:20px;border-top:1px solid #e5e7eb;">
+            <p style="margin:0 0 12px;font-size:14px;color:#475569;">¿Tienes alguna duda?</p>
+            <a href="${supportUrl}"
+               style="border:1px solid #2c9d75;color:#2c9d75;padding:10px 22px;text-decoration:none;
+                      border-radius:6px;font-weight:700;font-size:14px;display:inline-block;">
+                Contacta a soporte
+            </a>
+        </div>`;
+
 // Wrapper HTML compartido por todos los templates de email — header de marca + footer.
 export const base = ({ title, content }: EmailBaseOptions): string => `
 <!DOCTYPE html>
