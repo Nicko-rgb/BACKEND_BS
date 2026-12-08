@@ -12,8 +12,9 @@ import type { Role } from '../database/models';
 // momento dado no tengan ningún usuario asignado.
 const RESERVED_ROLE_KEYS = ['cliente', 'empleado', 'administrador', 'super_admin', 'system'];
 
-// Alcance total, exclusivo del rol `system`.
-const SYSTEM_SCOPE_LEVEL = 1;
+// Nivel de los roles de plataforma: sin tenant, alcance sobre todas las empresas.
+const PLATFORM_SCOPE_LEVEL = 1;
+const isPlatformLevel = (scopeLevel: number | null | undefined) => scopeLevel === PLATFORM_SCOPE_LEVEL;
 
 // dsg_bss_user vive en el módulo `users` — `system` no puede importar su modelo sin crear una
 // dependencia circular (`users` ya importa `system`), así que el chequeo de uso cruza módulos
@@ -35,10 +36,6 @@ export const create = async (data: InferCreationAttributes<Role>) => {
     const existing = await RoleRepository.findByKey(data.key);
     if (existing) throw new ConflictError(`Ya existe un rol con la key "${data.key}"`);
 
-    if (data.scope_level === SYSTEM_SCOPE_LEVEL) {
-        throw new ValidationError('El nivel de alcance 1 es exclusivo del rol system');
-    }
-
     return RoleRepository.create(data);
 };
 
@@ -51,8 +48,12 @@ export const update = async (id: number, data: Partial<InferAttributes<Role>>) =
     const role = await RoleRepository.findById(id);
     if (!role) throw new NotFoundError('Rol no encontrado');
 
-    if (data.scope_level === SYSTEM_SCOPE_LEVEL && role.key !== 'system') {
-        throw new ValidationError('El nivel de alcance 1 es exclusivo del rol system');
+    if (data.scope_level !== undefined && isPlatformLevel(data.scope_level) !== isPlatformLevel(role.scope_level)) {
+        if (role.key === 'system') throw new ValidationError('El rol system siempre es de plataforma (nivel 1).');
+        const usage = await countReferences(USER_REFERENCE_CHECK, [id]);
+        if ((usage[id] ?? 0) > 0) {
+            throw new ConflictError('No se puede pasar un rol con usuarios entre plataforma (nivel 1) y empresas (niveles 2 a 4).');
+        }
     }
 
     const updated = await RoleRepository.update(role, data);

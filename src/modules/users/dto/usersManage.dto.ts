@@ -11,6 +11,8 @@ export const toUserListDto = ({ user, canManage, canDelete }: ManagedUserRow) =>
     documentType: user.document_type ?? null,
     documentNumber: user.document_number ?? null,
     role: user.roleRef?.key ?? null,
+    roleLabel: user.roleRef?.label ?? null,
+    roleScopeLevel: user.roleRef?.scope_level ?? null,
     tenantId: user.tenant_id ?? null,
     isEnabled: user.is_enabled,
     canManage,

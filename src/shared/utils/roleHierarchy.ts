@@ -10,16 +10,24 @@ const TARGET_PERMISSION: Record<number, string> = {
 };
 const CLIENT_PERMISSION = 'user.client_manage';
 
-type Actor = Pick<AuthenticatedUser, 'scope_level' | 'permissions'>;
+const SYSTEM_ROLE_KEY = 'system';
 
-const isSystemActor = (actor: Actor): boolean => actor.scope_level === SCOPE_LEVEL.SYSTEM;
+type Actor = Pick<AuthenticatedUser, 'role' | 'scope_level' | 'permissions'>;
+type Target = { roleKey: string | null; scopeLevel: number | null; isSelf: boolean };
+
+// Al rol system solo lo toca otro system, aunque el actor sea de plataforma y tenga permisos de usuarios.
+const isSystemOnly = (actor: Actor, roleKey: string | null): boolean => roleKey === SYSTEM_ROLE_KEY && actor.role !== SYSTEM_ROLE_KEY;
+
+// Usuario de plataforma (nivel 1): alcance sobre todos los roles; sus acciones las limitan solo sus permisos.
+const isPlatformActor = (actor: Actor): boolean => actor.scope_level === SCOPE_LEVEL.SYSTEM;
 
 /**
- * ¿Puede `actor` gestionar a un usuario con ese scope_level? system gestiona a todos; super_admin
- * solo lo gestiona system o él mismo; el resto exige un rol igual o inferior y su permiso por rol.
+ * ¿Puede `actor` gestionar a ese usuario? system solo lo gestiona system; plataforma gestiona al resto; super_admin
+ * solo lo gestiona plataforma o él mismo; el resto exige un rol igual o inferior y su permiso por rol.
  */
-export const canManageUser = (actor: Actor, target: { scopeLevel: number | null; isSelf: boolean }): boolean => {
-    if (isSystemActor(actor)) return true;
+export const canManageUser = (actor: Actor, target: Target): boolean => {
+    if (isSystemOnly(actor, target.roleKey)) return false;
+    if (isPlatformActor(actor)) return true;
     if (target.isSelf) return actor.scope_level === SCOPE_LEVEL.SUPER_ADMIN;
     if (target.scopeLevel === null) return actor.permissions.includes(CLIENT_PERMISSION);
     if (target.scopeLevel <= SCOPE_LEVEL.SUPER_ADMIN) return false;
@@ -27,16 +35,16 @@ export const canManageUser = (actor: Actor, target: { scopeLevel: number | null;
     return actor.permissions.includes(TARGET_PERMISSION[target.scopeLevel]);
 };
 
-// Roles que se crean desde gestión de usuarios: system (solo por system), administrador y empleado.
-export const canCreateRole = (actor: Actor, role: { scope_level: number | null; is_active: boolean }): boolean => {
-    if (!role.is_active || role.scope_level === null) return false;
-    if (role.scope_level === SCOPE_LEVEL.SYSTEM) return isSystemActor(actor);
+// Roles que se crean desde gestión de usuarios: de plataforma (solo por plataforma), administrador y empleado.
+export const canCreateRole = (actor: Actor, role: { key: string; scope_level: number | null; is_active: boolean }): boolean => {
+    if (!role.is_active || role.scope_level === null || isSystemOnly(actor, role.key)) return false;
+    if (role.scope_level === SCOPE_LEVEL.SYSTEM) return isPlatformActor(actor);
     if (role.scope_level === SCOPE_LEVEL.SUPER_ADMIN) return false;
-    return canManageUser(actor, { scopeLevel: role.scope_level, isSelf: false });
+    return canManageUser(actor, { roleKey: role.key, scopeLevel: role.scope_level, isSelf: false });
 };
 
 // Solo administradores y empleados se eliminan, nunca uno mismo.
-export const canDeleteUser = (actor: Actor, target: { scopeLevel: number | null; isSelf: boolean }): boolean =>
+export const canDeleteUser = (actor: Actor, target: Target): boolean =>
     !target.isSelf
     && (target.scopeLevel === SCOPE_LEVEL.ADMINISTRADOR || target.scopeLevel === SCOPE_LEVEL.EMPLEADO)
     && canManageUser(actor, target);

@@ -6,6 +6,7 @@ export const toUserDetailDto = (user: User) => ({
     lastName: user.last_name,
     email: user.email,
     role: user.roleRef?.key ?? null,
+    roleLabel: user.roleRef?.label ?? null,
     roleId: user.role_id,
     isEnabled: user.is_enabled,
     phone: user.phone ?? null,
