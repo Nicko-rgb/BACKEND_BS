@@ -14,7 +14,7 @@ import * as UserCompanyRepository from '../../users/repository/userCompany.repos
 import * as UserPermissionRepository from '../../users/repository/userPermission.repository';
 import * as CountryRepository from '../../system/repository/country.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
-import { hasFullCompanyAccess, assertEntityAccess, findAccessibleEntityIds } from '../../../shared/utils/accessScope';
+import { hasFullCompanyAccess, assertEntityAccess, assertTenantAccess, findAccessibleEntityIds } from '../../../shared/utils/accessScope';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { PaymentLinkResult, RegisterCompanyInput, UpdateCompanyInput, ListCompaniesQuery } from '../interfaces/company.interface';
@@ -31,9 +31,10 @@ import type { Company } from '../database/models';
  */
 export const list = async (query: ListCompaniesQuery, user: AuthenticatedUser) => {
     const search = query.search?.trim() || undefined;
+    if (query.tenantId) assertTenantAccess(user, query.tenantId);
     const companyIds = await findAccessibleEntityIds(user);
 
-    const { rows, count } = await CompanyRepository.findAllPrincipal(query, search, companyIds, query.countryId, query.isEnabled);
+    const { rows, count } = await CompanyRepository.findAllPrincipal(query, search, companyIds, query.countryId, query.isEnabled, query.tenantId);
     const plans = await SaaSSubscriptionRepository.findPlansByCompanyIds(rows.map((row) => row.company_id));
 
     return { rows, count, plans };

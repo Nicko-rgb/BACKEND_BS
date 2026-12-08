@@ -10,8 +10,8 @@ const router = createRouter();
  * @route GET /api/v2/companys
  * @desc  Lista las empresas principales (parent_company_id null), paginado, con su dueño y su plan.
  *        `company.view` solo habilita la acción — el alcance (todas vs. las propias) lo decide el
- *        rol en company.service.ts, no el permiso.
- * @access system, super_admin
+ *        rol en company.service.ts, no el permiso. `?tenantId=` limita a un grupo de empresas.
+ * @access company.view
  */
 router.get('/',
     resolveAuthorization('company.view'),

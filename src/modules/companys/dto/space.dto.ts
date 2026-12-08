@@ -18,6 +18,7 @@ interface SpacePublic {
     status: string;
     createdAt: Date;
     parent: {
+        tenantId: string;
         sucursalName: string;
         sucursalPublicId: string;
         companyName: string | null;
@@ -46,6 +47,7 @@ export const toSpaceDto = (space: Space): SpacePublic => ({
     status: space.status_space,
     createdAt: space.created_at,
     parent: space.sucursal ? {
+        tenantId: space.sucursal.tenant_id,
         sucursalName: space.sucursal.name,
         sucursalPublicId: space.sucursal.public_id,
         companyName: space.sucursal.parentCompany?.name ?? null,

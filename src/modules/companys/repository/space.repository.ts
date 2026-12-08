@@ -42,7 +42,7 @@ export const findById = async (spaceId: number) => {
             { association: 'surfaceType', attributes: ['name'] },
             {
                 association: 'sucursal',
-                attributes: ['public_id', 'name'],
+                attributes: ['public_id', 'name', 'tenant_id'],
                 include: [{ association: 'parentCompany', attributes: ['public_id', 'name'] }],
             },
         ],

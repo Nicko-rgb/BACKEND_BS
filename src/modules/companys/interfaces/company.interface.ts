@@ -14,6 +14,7 @@ export interface ListCompaniesQuery extends PaginationQuery {
     search?: string;
     countryId?: number;
     isEnabled?: string;
+    tenantId?: string;
 }
 
 // Payload de autoedición de la propia empresa — todo opcional, incluye `document`
