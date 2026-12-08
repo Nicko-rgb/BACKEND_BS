@@ -1,10 +1,7 @@
 import type { SaaSSubscription, SaaSPlan } from '../database/models';
 import type { Company } from '../../companys/database/models';
 
-/**
- * Plan embebido en la suscripción. Se exponen solo los campos que el panel usa para
- * mostrar el plan y sus límites — los ids de pasarela (`mp_plan_id_*`) son internos.
- */
+// Plan embebido en la suscripción: solo lo que el panel usa para mostrar el plan y sus límites.
 const toSubscriptionPlanDto = (plan: SaaSPlan) => ({
     publicId: plan.public_id,
     name: plan.name,
@@ -18,7 +15,6 @@ const toSubscriptionPlanDto = (plan: SaaSPlan) => ({
     notificationsTier: plan.notifications_tier,
     allowsMultiCompany: plan.allows_multi_company,
     hasAdvancedReports: plan.has_advanced_reports,
-    hasStripeConnect: plan.has_stripe_connect,
     features: plan.features,
 });
 

@@ -3,6 +3,7 @@ import webhookRoutes from './webhook.route';
 import planUsageRoutes from './planUsage.route';
 import subscriptionRoutes from './subscription.route';
 import planRoutes from './plan.route';
+import subscriptionReportRoutes from './subscriptionReport.route';
 
 const router = createRouter();
 
@@ -14,10 +15,12 @@ const router = createRouter();
 //   - /plans        → catálogo de planes (lectura pública + gestión system)
 //   - /subscription → estado comercial y mutaciones de la suscripción de una empresa
 //   - /plan-usage   → SOLO lectura de cupos (lo que consume cada límite del plan)
+//   - /subscription-report → reporte de suscripciones e ingresos de la plataforma
 //   - /webhooks     → notificaciones de la pasarela (público, validado por firma)
 router.use('/saas', webhookRoutes);
 router.use('/saas', planRoutes);
 router.use('/saas/subscription', subscriptionRoutes);
 router.use('/saas/plan-usage', planUsageRoutes);
+router.use('/saas/subscription-report', subscriptionReportRoutes);
 
 export default router;

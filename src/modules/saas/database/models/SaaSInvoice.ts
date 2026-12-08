@@ -4,7 +4,7 @@
  * después de emitida la factura, y el historial debe mostrar lo que se pagó
  * realmente en ese momento.
  */
-import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional } from 'sequelize';
+import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
 import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { Company } from '../../../companys/database/models';
@@ -23,6 +23,7 @@ export class SaaSInvoice extends Model<InferAttributes<SaaSInvoice>, InferCreati
     declare period_start: Date;
     declare period_end: Date;
     declare amount: string;
+    declare gateway_fee: CreationOptional<string>;
     declare currency: CreationOptional<string>;
     declare status: CreationOptional<string>;
     declare type: string;
@@ -33,6 +34,9 @@ export class SaaSInvoice extends Model<InferAttributes<SaaSInvoice>, InferCreati
     declare paid_at: Date | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
+
+    declare company?: NonAttribute<Company>;
+    declare subscription?: NonAttribute<SaaSSubscription>;
 
     static associate(models: { SaaSSubscription: typeof SaaSSubscription; Company: typeof Company; SaaSPlan: typeof SaaSPlan }): void {
         SaaSInvoice.belongsTo(models.SaaSSubscription, { foreignKey: 'subscription_id', as: 'subscription' });
@@ -96,6 +100,12 @@ SaaSInvoice.init({
     amount: {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: false
+    },
+    gateway_fee: {
+        type: DataTypes.DECIMAL(10, 2),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'Comisión que la pasarela descontó del cobro'
     },
     currency: {
         type: DataTypes.STRING(3),

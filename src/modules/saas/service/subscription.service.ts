@@ -207,7 +207,7 @@ const findPreviousLinkToCancel = async (subscription: SaaSSubscription): Promise
  * Adquirir plan sin suscripción vigente: el dueño elige plan y período, se cancela el link anterior
  * y se le envía uno nuevo con el precio actual. La suscripción queda PENDING hasta el primer cobro.
  */
-export const purchasePlan = async (tenantId: string, data: PurchasePlanInput, user: AuthenticatedUser): Promise<void> => {
+const startPurchase = async (tenantId: string, data: PurchasePlanInput, user: AuthenticatedUser): Promise<void> => {
     const subscription = await findOwnedSubscription(tenantId, user);
     if (subscription.is_effective) throw new ConflictError('Tu suscripción está vigente: no necesitas adquirir un plan.');
 
@@ -227,6 +227,19 @@ export const purchasePlan = async (tenantId: string, data: PurchasePlanInput, us
     });
     const paymentUrl = await createPaymentLink(subscription, plan, data.billingPeriod, notice.ownerEmail);
     await sendPaymentLink(subscription, { ...notice, planName: plan.name }, paymentUrl);
+};
+
+const purchasesInProgress = new Set<string>();
+
+// Adquirir plan con una sola compra en curso por tenant.
+export const purchasePlan = async (tenantId: string, data: PurchasePlanInput, user: AuthenticatedUser): Promise<void> => {
+    if (purchasesInProgress.has(tenantId)) throw new ConflictError('Ya estamos generando tu link de pago. Espera unos segundos.');
+    purchasesInProgress.add(tenantId);
+    try {
+        await startPurchase(tenantId, data, user);
+    } finally {
+        purchasesInProgress.delete(tenantId);
+    }
 };
 
 const HOUR_MS = 60 * 60 * 1000;

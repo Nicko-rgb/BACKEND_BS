@@ -57,7 +57,11 @@ const isVisible = async (actor: AuthenticatedUser, user: User): Promise<boolean>
     return assigned.some((id) => scope.includes(id));
 };
 
-const toTarget = (actor: AuthenticatedUser, user: User) => ({ scopeLevel: user.roleRef?.scope_level ?? null, isSelf: isSelf(actor, user) });
+const toTarget = (actor: AuthenticatedUser, user: User) => ({
+    roleKey: user.roleRef?.key ?? null,
+    scopeLevel: user.roleRef?.scope_level ?? null,
+    isSelf: isSelf(actor, user),
+});
 
 export const canManage = (actor: AuthenticatedUser, user: User): boolean => canManageUser(actor, toTarget(actor, user));
 

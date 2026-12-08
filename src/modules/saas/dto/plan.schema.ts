@@ -57,12 +57,6 @@ export const updatePlanSchema = Joi.object({
             'any.required': 'El máximo de usuarios es requerido',
         }),
 
-    has_stripe_connect: Joi.boolean().required()
-        .messages({
-            'boolean.base': 'Stripe Connect debe ser verdadero o falso',
-            'any.required': 'Stripe Connect es requerido',
-        }),
-
     max_invoices_monthly: Joi.number().integer().min(0).allow(null).required()
         .messages({
             'number.base': 'El máximo de facturas mensuales es requerido',

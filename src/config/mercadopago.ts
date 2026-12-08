@@ -40,13 +40,24 @@ export interface MpPaymentCard {
     lastFour: string | null;
 }
 
-// Tarjeta con la que se hizo un pago: marca, tipo y últimos 4 dígitos.
-const getPaymentCard = async (paymentId: string): Promise<MpPaymentCard> => {
+export interface MpPaymentDetails {
+    card: MpPaymentCard;
+    fee: number;
+}
+
+// Tarjeta del pago y comisión que MercadoPago le descontó al cobrador.
+const getPaymentDetails = async (paymentId: string): Promise<MpPaymentDetails> => {
     const payment = await new Payment(client).get({ id: paymentId });
+    const fee = (payment.fee_details ?? [])
+        .filter((detail) => detail.fee_payer === 'collector')
+        .reduce((total, detail) => total + Number(detail.amount ?? 0), 0);
     return {
-        brand: payment.payment_method_id ?? null,
-        type: payment.payment_type_id ?? null,
-        lastFour: payment.card?.last_four_digits ?? null,
+        card: {
+            brand: payment.payment_method_id ?? null,
+            type: payment.payment_type_id ?? null,
+            lastFour: payment.card?.last_four_digits ?? null,
+        },
+        fee: Math.round(fee * 100) / 100,
     };
 };
 
@@ -74,6 +85,6 @@ const updatePreapprovalCard = async (preapprovalId: string, cardToken: string) =
 const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
 
 export {
-    client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentCard,
+    client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
 };

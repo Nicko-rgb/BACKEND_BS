@@ -9,7 +9,6 @@ export const toPlanDto = (plan: SaaSPlan, referencesCount = 0) => ({
     maxSubsidiaries: plan.max_subsidiaries,
     maxSpaces: plan.max_spaces,
     maxUsers: plan.max_users,
-    hasStripeConnect: plan.has_stripe_connect,
     maxInvoicesMonthly: plan.max_invoices_monthly,
     notificationsTier: plan.notifications_tier,
     hasAdvancedReports: plan.has_advanced_reports,

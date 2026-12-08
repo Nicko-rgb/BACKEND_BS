@@ -16,15 +16,12 @@ export class SaaSPlan extends Model<InferAttributes<SaaSPlan>, InferCreationAttr
     declare max_subsidiaries: number | null;
     declare max_spaces: number | null;
     declare max_users: number | null;
-    declare has_stripe_connect: CreationOptional<boolean>;
     declare max_invoices_monthly: number | null;
     declare notifications_tier: string;
     declare has_advanced_reports: CreationOptional<boolean>;
     declare allows_multi_company: CreationOptional<boolean>;
     declare features: unknown | null;
     declare is_active: CreationOptional<boolean>;
-    declare mp_plan_id_monthly: string | null;
-    declare mp_plan_id_yearly: string | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
 
@@ -78,10 +75,6 @@ SaaSPlan.init({
         allowNull: true,
         comment: 'Límite de empleados. NULL = ilimitado'
     },
-    has_stripe_connect: {
-        type: DataTypes.BOOLEAN,
-        defaultValue: false
-    },
     max_invoices_monthly: {
         type: DataTypes.INTEGER,
         allowNull: true,
@@ -121,17 +114,6 @@ SaaSPlan.init({
     is_active: {
         type: DataTypes.BOOLEAN,
         defaultValue: true
-    },
-    // IDs de planes en MercadoPago — se usan para crear el Preapproval del cliente ──
-    mp_plan_id_monthly: {
-        type: DataTypes.STRING(100),
-        allowNull: true,
-        comment: 'preapproval_plan_id del plan mensual en MercadoPago'
-    },
-    mp_plan_id_yearly: {
-        type: DataTypes.STRING(100),
-        allowNull: true,
-        comment: 'preapproval_plan_id del plan anual en MercadoPago'
     },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
