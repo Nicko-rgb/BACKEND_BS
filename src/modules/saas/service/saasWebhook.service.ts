@@ -174,10 +174,24 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
     }
 };
 
+const CHARGE_RETRY_DELAYS_MS = [2000, 3000, 5000];
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Cobro recién creado: MercadoPago puede tardar unos segundos en devolverlo, se reintenta antes de rendirse.
+const fetchAuthorizedPayment = async (authorizedPaymentId: string): Promise<MpAuthorizedPayment | null> => {
+    let charge = await getAuthorizedPayment(authorizedPaymentId);
+    for (const delay of CHARGE_RETRY_DELAYS_MS) {
+        if (charge) return charge;
+        await wait(delay);
+        charge = await getAuthorizedPayment(authorizedPaymentId);
+    }
+    return charge;
+};
+
 // Cobro recurrente: aprobado → factura; rechazado → PAST_DUE sin quitar la vigencia y aviso al dueño (MercadoPago reintenta).
 const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> => {
-    const charge = await getAuthorizedPayment(authorizedPaymentId);
-    // Recién creado, MercadoPago puede no devolverlo aún: sin 2xx reintenta el aviso.
+    const charge = await fetchAuthorizedPayment(authorizedPaymentId);
+    // Sin 2xx MercadoPago reintenta el aviso más tarde.
     if (!charge) throw new NotFoundError(`Cobro ${authorizedPaymentId} aún no disponible en MercadoPago`);
 
     const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(charge.preapproval_id);

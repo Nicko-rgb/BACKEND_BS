@@ -1,4 +1,4 @@
-import { base } from './base';
+import { base, supportContact } from './base';
 
 export interface SubscriptionPaymentLinkData {
     ownerName: string;
@@ -6,10 +6,11 @@ export interface SubscriptionPaymentLinkData {
     planName: string;
     paymentUrl: string;
     expiresInDays: number;
+    supportUrl: string;
 }
 
 // Link de pago de MercadoPago para activar la suscripción del tenant.
-export const subscriptionPaymentLinkTemplate = ({ ownerName, companyName, planName, paymentUrl, expiresInDays }: SubscriptionPaymentLinkData): string => base({
+export const subscriptionPaymentLinkTemplate = ({ ownerName, companyName, planName, paymentUrl, expiresInDays, supportUrl }: SubscriptionPaymentLinkData): string => base({
     title: 'Completa el pago de tu plan',
     content: `
         <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">Hola, ${ownerName}</h2>
@@ -35,5 +36,6 @@ export const subscriptionPaymentLinkTemplate = ({ ownerName, companyName, planNa
                 💳 Vas a cargar tu tarjeta directo en la página de MercadoPago — nunca pasa por Booking Sport.
             </p>
         </div>
+        ${supportContact(supportUrl)}
     `,
 });
