@@ -1,4 +1,8 @@
 import type { Space } from '../database/models';
+import { toCurrencyDto } from './currency.dto';
+
+// 'HH:mm:ss' de la columna TIME → 'HH:mm'
+const toShortTime = (time?: string | null) => time?.slice(0, 5) ?? null;
 
 interface SpacePublic {
     publicId: string;
@@ -24,6 +28,11 @@ interface SpacePublic {
         companyName: string | null;
         companyPublicId: string | null;
     } | null;
+    configSucursal: {
+        openTime: string | null;
+        closeTime: string | null;
+    } | null;
+    currency: ReturnType<typeof toCurrencyDto>;
 }
 
 /**
@@ -53,5 +62,10 @@ export const toSpaceDto = (space: Space): SpacePublic => ({
         companyName: space.sucursal.parentCompany?.name ?? null,
         companyPublicId: space.sucursal.parentCompany?.public_id ?? null,
     } : null,
+    configSucursal: space.sucursal ? {
+        openTime: toShortTime(space.sucursal.sucursalConfiguration?.opening_time),
+        closeTime: toShortTime(space.sucursal.sucursalConfiguration?.closing_time),
+    } : null,
+    currency: toCurrencyDto(space.sucursal?.country),
 });
 

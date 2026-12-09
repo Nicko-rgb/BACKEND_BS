@@ -43,7 +43,11 @@ export const findById = async (spaceId: number) => {
             {
                 association: 'sucursal',
                 attributes: ['public_id', 'name', 'tenant_id'],
-                include: [{ association: 'parentCompany', attributes: ['public_id', 'name'] }],
+                include: [
+                    { association: 'parentCompany', attributes: ['public_id', 'name'] },
+                    { association: 'sucursalConfiguration', attributes: ['opening_time', 'closing_time'] },
+                    { association: 'country', attributes: ['iso_currency', 'currency', 'currency_simbol'] },
+                ],
             },
         ],
     });
