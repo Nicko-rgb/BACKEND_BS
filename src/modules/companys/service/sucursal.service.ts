@@ -5,6 +5,7 @@ import * as CompanyRepository from '../repository/company.repository';
 import * as CountryRepository from '../../system/repository/country.repository';
 import * as PlanLimitsService from '../../saas/service/planLimits.service';
 import * as UserCompanyRepository from '../../users/repository/userCompany.repository';
+import * as SetupGuideRepository from '../repository/setupGuide.repository';
 import { resolveSucursalForUser } from './entityResolver.service';
 import { assertEntityAccess, findAccessibleEntityIds } from '../../../shared/utils/accessScope';
 import { BadRequestError, NotFoundError } from '../../../shared/errors/CustomErrors';
@@ -87,6 +88,12 @@ export const register = async (companyPublicId: string, data: RegisterSucursalIn
 
 export const getByPublicId = async (publicId: string, user: AuthenticatedUser) => {
     return resolveSucursalForUser(publicId, user);
+};
+
+// Qué tiene cargado la sucursal para publicarse en el portal de reservas, calculado en el momento.
+export const getSetupGuide = async (publicId: string, user: AuthenticatedUser) => {
+    const sucursal = await resolveSucursalForUser(publicId, user);
+    return SetupGuideRepository.findBySucursalId(sucursal.company_id);
 };
 
 export const updateByPublicId = async (publicId: string, data: UpdateSucursalInput, user: AuthenticatedUser) => {

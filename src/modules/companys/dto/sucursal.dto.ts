@@ -1,5 +1,6 @@
 import type { Company } from '../database/models';
 import { toCurrencyDto } from './currency.dto';
+import type { SetupGuideRecord } from '../interfaces/sucursal.interface';
 
 /**
  * Forma de una sucursal para el frontend — `public_id` y `tenantId` (nunca `company_id`). País y ubigeo con sus ids de catálogo (para precargar el form) además
@@ -55,3 +56,11 @@ export const toCompanyBranchesDto = (branches: Company[]) => branches.map((s) =>
     status: s.status,
 }));
 
+export const toSetupGuideDto = (record: SetupGuideRecord) => ({
+    operation: record.operation,
+    socials: record.socials,
+    space: record.space,
+    businessHour: record.business_hour,
+    paymentManual: record.payment_manual,
+    paymentMercadoPago: record.payment_mercado_pago,
+});

@@ -15,3 +15,5 @@ export const toUserDetailDto = (user: User) => ({
     documentNumber: user.document_number ?? null,
     dateBirth: user.date_birth ?? null,
 });
+
+export const toPageTourDto = (pageKey: string, completed: boolean) => ({ pageKey, completed });
