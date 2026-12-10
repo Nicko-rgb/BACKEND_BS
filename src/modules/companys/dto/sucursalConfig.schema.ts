@@ -8,11 +8,9 @@ import Joi from 'joi';
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 const END_TIME_PATTERN = /^(([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?|24:00(:00)?)$/;
 
-const timeField = (label: string, pattern: RegExp, formatMessage: string) =>
-    Joi.string().trim().pattern(pattern).messages({
-        'string.empty': `${label} es requerido`,
+const timeField = (pattern: RegExp, formatMessage: string) =>
+    Joi.string().trim().pattern(pattern).allow('', null).messages({
         'string.pattern.base': formatMessage,
-        'any.required': `${label} es requerido`,
     });
 
 const socialField = (label: string) =>
@@ -33,8 +31,8 @@ export const saveSucursalConfigSchema = Joi.object({
     whatsapp_message: Joi.string().trim().max(300).allow('', null).messages({
         'string.max': 'El mensaje no puede superar 300 caracteres',
     }),
-    opening_time: timeField('El horario de apertura', TIME_PATTERN, 'El horario de apertura no es válido (HH:mm)').required(),
-    closing_time: timeField('El horario de cierre', END_TIME_PATTERN, 'El horario de cierre no es válido (HH:mm; 24:00 o 00:00 = fin del día)').required(),
+    opening_time: timeField(TIME_PATTERN, 'El horario de apertura no es válido (HH:mm)'),
+    closing_time: timeField(END_TIME_PATTERN, 'El horario de cierre no es válido (HH:mm; 24:00 o 00:00 = fin del día)'),
     min_price: Joi.number().min(0).allow(null).messages({
         'number.base': 'El precio mínimo debe ser un número',
         'number.min': 'El precio mínimo debe ser mayor o igual a 0',

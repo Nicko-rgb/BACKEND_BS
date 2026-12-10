@@ -12,8 +12,8 @@ export interface SaveSucursalConfigInput {
     social_youtube?: string | null;
     social_whatsapp?: string | null;
     whatsapp_message?: string | null;
-    opening_time?: string;
-    closing_time?: string;
+    opening_time?: string | null;
+    closing_time?: string | null;
     min_price?: number | null;
     features?: string | null;
 }

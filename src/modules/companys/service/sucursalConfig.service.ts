@@ -6,7 +6,7 @@ import { BadRequestError, NotFoundError } from '../../../shared/errors/CustomErr
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { SaveSucursalConfigInput } from '../interfaces/sucursalConfig.interface';
 
-// Payload del upsert — horarios obligatorios, resto opcional (PUT parcial con min(1) en el schema).
+// Payload del upsert — todo opcional; apertura y cierre van juntos (PUT parcial con min(1) en el schema).
 // El estado de la sucursal NO se toca acá: vive en dsg_bss_company y se cambia por su
 // propio endpoint (PATCH /sucursals/:publicId/status — ver sucursal.service.ts::toggleStatus).
 
@@ -39,16 +39,16 @@ export const getBySucursalPublicId = async (sucursalPublicId: string, user: Auth
 export const saveBySucursalPublicId = async (sucursalPublicId: string, data: SaveSucursalConfigInput, user: AuthenticatedUser) => {
     const sucursal = await resolveSucursalForUser(sucursalPublicId, user);
 
-    if (!data.opening_time || !data.closing_time) {
-        throw new BadRequestError('El horario de apertura y cierre son requeridos');
+    if (Boolean(data.opening_time) !== Boolean(data.closing_time)) {
+        throw new BadRequestError('Completa la apertura y el cierre, o deja ambos vacíos');
     }
 
     // '00:00' y '24:00' son fin del día: se normalizan ANTES de comparar para
     // que no se lean como el minuto 0 del inicio del día.
-    const openingTime = toShortTime(data.opening_time);
-    const closingTime = normalizeClosingTime(data.closing_time);
+    const openingTime = data.opening_time ? toShortTime(data.opening_time) : null;
+    const closingTime = data.closing_time ? normalizeClosingTime(data.closing_time) : null;
 
-    if (toMinutes(closingTime) <= toMinutes(openingTime)) {
+    if (openingTime && closingTime && toMinutes(closingTime) <= toMinutes(openingTime)) {
         throw new BadRequestError('El cierre debe ser posterior a la apertura');
     }
 
