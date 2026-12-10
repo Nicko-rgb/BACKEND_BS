@@ -49,12 +49,12 @@ export function createApp(): Express {
 
     /**
      * Rate limiting — límite general para toda la API.
-     * 100 requests por IP cada 15 minutos.
+     * 1000 requests por IP cada 15 minutos.
      */
     const generalLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
         // En desarrollo subimos el límite para no bloquearnos con hot-reload y StrictMode
-        max: process.env.NODE_ENV === 'production' ? 100 : 2000,
+        max: process.env.NODE_ENV === 'production' ? 1000 : 2000,
         standardHeaders: true,
         legacyHeaders: false,
         // Sin límite para los webhooks de la pasarela.
