@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import * as SucursalService from '../service/sucursal.service';
-import { toSucursalDto } from '../dto/sucursal.dto';
+import { toSucursalDto, toSetupGuideDto } from '../dto/sucursal.dto';
 import * as SucursalBannerService from '../service/sucursalBanner.service';
 import { toMediaDto } from '../../system/dto/media.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
@@ -26,6 +26,12 @@ export const getByPublicId = async (req: Request, res: Response) => {
     const user = req.user;
     const sucursal = await SucursalService.getByPublicId(publicId, user!);
     return ApiResponse.ok(res, toSucursalDto(sucursal), 'Sucursal obtenida');
+};
+
+// Pasos para publicar la sucursal resueltos contra sus datos actuales.
+export const getSetupGuide = async (req: Request, res: Response) => {
+    const guide = await SucursalService.getSetupGuide(String(req.params.publicId), req.user!);
+    return ApiResponse.ok(res, toSetupGuideDto(guide), 'Guía de configuración obtenida');
 };
 
 // Actualiza los datos de una sucursal.

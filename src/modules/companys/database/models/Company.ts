@@ -56,6 +56,7 @@ export class Company extends Model<InferAttributes<Company>, InferCreationAttrib
     declare subsidiaries?: NonAttribute<Company[]>;
     declare parentCompany?: NonAttribute<Company>;
     declare spaces?: NonAttribute<Space[]>;
+    declare sucursalConfiguration?: NonAttribute<Configuration>;
 }
 
 Company.init({

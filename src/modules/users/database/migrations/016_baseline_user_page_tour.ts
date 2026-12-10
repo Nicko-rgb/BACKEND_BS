@@ -40,23 +40,8 @@ const migration: MigrationFile = {
             completed: {
                 type: DataTypes.BOOLEAN,
                 allowNull: false,
-                defaultValue: false,
-                comment: 'true cuando el usuario completó todos los pasos del tour en esta página',
-            },
-            completed_at: {
-                type: DataTypes.DATE,
-                allowNull: true,
-                comment: 'Timestamp en que se marcó como completado',
-            },
-            created_at: {
-                type: DataTypes.DATE,
-                allowNull: false,
-                defaultValue: DataTypes.NOW,
-            },
-            updated_at: {
-                type: DataTypes.DATE,
-                allowNull: false,
-                defaultValue: DataTypes.NOW,
+                defaultValue: true,
+                comment: 'Tour de la página completado por el usuario',
             },
         }, { transaction });
 

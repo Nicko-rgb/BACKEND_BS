@@ -19,6 +19,9 @@ export const listCompaniesQuerySchema = paginationQuerySchema.keys({
 
     isEnabled: Joi.string().valid('A', 'I', 'P').allow('')
         .messages({ 'any.only': 'El estado debe ser A, I o P' }),
+
+    tenantId: Joi.string().guid()
+        .messages({ 'string.guid': 'El grupo de empresas no es válido' }),
 });
 
 const DOCUMENT_TYPE_VALUES = ['IDENTITY_CARD', 'PASSPORT', 'LICENSE', 'OTHER'];

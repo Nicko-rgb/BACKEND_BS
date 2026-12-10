@@ -3,7 +3,7 @@ import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthori
 import { validateDTO, validatePublicId } from '../../../shared/middlewares/validateDTO';
 import upload from '../../../shared/middlewares/uploadMiddleware';
 import { registerSucursalSchema, updateSucursalSchema, sucursalStatusSchema } from '../dto/sucursal.schema';
-import { registerSucursal, getByPublicId, updateByPublicId, toggleStatus, getBanner, uploadBanner, removeBanner, listByCompany } from '../controllers/sucursal.controller';
+import { registerSucursal, getByPublicId, updateByPublicId, toggleStatus, getBanner, uploadBanner, removeBanner, listByCompany, getSetupGuide } from '../controllers/sucursal.controller';
 
 const router = createRouter();
 
@@ -35,6 +35,18 @@ router.get('/:publicId',
     resolveAuthorization('sucursal.view'),
     validatePublicId('publicId'),
     getByPublicId
+);
+
+/**
+ * @route GET /api/v2/sucursals/:publicId/setup-guide
+ * @desc  Si la sucursal tiene apertura y cierre, redes sociales, espacio, horario y cuentas de
+ *        pago (manual y Mercado Pago), calculado en el momento.
+ * @access sucursal.view
+ */
+router.get('/:publicId/setup-guide',
+    resolveAuthorization('sucursal.view'),
+    validatePublicId('publicId'),
+    getSetupGuide
 );
 
 /**

@@ -27,3 +27,12 @@ export type UpdateSucursalInput = Partial<RegisterSucursalInput>;
 export interface SucursalStatusInput {
     status: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
 }
+
+export interface SetupGuideRecord {
+    operation: boolean;
+    socials: boolean;
+    space: boolean;
+    business_hour: boolean;
+    payment_manual: boolean;
+    payment_mercado_pago: boolean;
+}

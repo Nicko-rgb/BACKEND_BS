@@ -12,13 +12,14 @@ import type { PaginationQuery } from '../../../shared/types/pagination';
  * Con `companyIds`, acota el resultado a esos ids. `distinct: true` evita que el
  * JOIN con userAssignments infle el `count`.
  */
-export const findAllPrincipal = async (pagination: PaginationQuery, search?: string, companyIds?: number[], countryId?: number, isEnabled?: string) => {
+export const findAllPrincipal = async (pagination: PaginationQuery, search?: string, companyIds?: number[], countryId?: number, isEnabled?: string, tenantId?: string) => {
     return Company.findAndCountAll({
         where: {
             parent_company_id: null,
             ...(companyIds ? { company_id: { [Op.in]: companyIds } } : {}),
             ...(countryId ? { country_id: countryId } : {}),
             ...(isEnabled ? { is_enabled: isEnabled } : {}),
+            ...(tenantId ? { tenant_id: tenantId } : {}),
             ...(search ? {
                 [Op.or]: [
                     { name: { [Op.iLike]: `%${search}%` } },

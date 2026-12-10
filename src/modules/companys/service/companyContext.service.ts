@@ -3,6 +3,7 @@ import * as SucursalConfigRepository from '../repository/sucursalConfig.reposito
 import { findMembershipsByTenantId } from '../../saas/repository/saasSubscription.repository';
 import { assertTenantAccess, findAccessibleEntityIds, hasFullCompanyAccess, isEntityAccessible } from '../../../shared/utils/accessScope';
 import { NotFoundError } from '../../../shared/errors/CustomErrors';
+import { toCurrencyDto } from '../dto/currency.dto';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { ContextSpaceRecord, CompanyContextCompanyOut, CompanyContextTreeOut } from '../interfaces/companyContext.interface';
 
@@ -71,11 +72,7 @@ const buildTree = async (user: ContextUser, tenantId: string): Promise<CompanyCo
             openTime: schedule?.opening_time ?? null,
             closeTime: schedule?.closing_time ?? null,
             access,
-            currency: sucursal.country ? {
-                code: sucursal.country.iso_currency,
-                name: sucursal.country.currency,
-                symbol: sucursal.country.currency_simbol,
-            } : null,
+            currency: toCurrencyDto(sucursal.country),
             spaces: (spacesBySucursal.get(id) ?? []).map((space) => ({ publicId: space.public_id, name: space.name, access })),
         });
     }
