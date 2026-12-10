@@ -4,7 +4,7 @@
  * Almacena las calificaciones y comentarios que los usuarios realizan
  * sobre las instalaciones deportivas después de usar sus servicios.
  */
-import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional } from 'sequelize';
+import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
 import sequelize from '../../../../config/db';
 import type { User } from '../../../users/database/models';
 import type { Company } from './Company';
@@ -28,6 +28,8 @@ export class Rating extends Model<InferAttributes<Rating>, InferCreationAttribut
     declare rated_at: CreationOptional<Date>;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
+
+    declare user?: NonAttribute<User>;
 }
 
 Rating.init({

@@ -40,6 +40,7 @@ export class Space extends Model<InferAttributes<Space>, InferCreationAttributes
     declare surfaceType?: NonAttribute<SurfaceType>;
     declare sportCategory?: NonAttribute<SportCategory>;
     declare sucursal?: NonAttribute<Company>;
+    declare media?: NonAttribute<Media[]>;
 }
 
 Space.init({
