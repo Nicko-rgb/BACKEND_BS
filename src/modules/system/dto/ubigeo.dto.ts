@@ -1,5 +1,4 @@
 import Joi from 'joi';
-import { paginationQuerySchema } from '../../../shared/dto/pagination.schema';
 import type { Ubigeo } from '../database/models';
 
 // Recorre hoja → padre → abuelo y arma un mapa level -> nodo. Usa el campo
@@ -33,11 +32,33 @@ export const toUbigeoDto = (ubigeo: Ubigeo, referencesCount = 0) => {
     };
 };
 
-// Ubigeo es el único catálogo con búsqueda del lado del backend (los otros 6 son
-// chicos y se buscan/filtran en el front) — este dataset sí puede ser grande.
-export const ubigeoQuerySchema = paginationQuerySchema.keys({
-    search: Joi.string().trim().max(100).allow('').optional(),
+// Autocompletar público: texto libre (mín. 2 caracteres); country_id prioriza ese país, no filtra
+export const ubigeoSearchQuerySchema = Joi.object({
+    q: Joi.string().trim().min(2).max(100).required()
+        .messages({
+            'string.empty': 'Debe indicar un texto a buscar',
+            'string.min': 'La búsqueda debe tener al menos 2 caracteres',
+            'string.max': 'La búsqueda no puede superar 100 caracteres',
+            'any.required': 'Debe indicar un texto a buscar',
+        }),
+    country_id: Joi.number().integer().positive()
+        .messages({ 'number.base': 'country_id debe ser un número' }),
 });
+
+// Resultado del autocompletar — label: nodo, padres y país ("Miraflores, Lima, Lima, Perú")
+export const toUbigeoSearchDto = (ubigeo: Ubigeo) => {
+    const names: string[] = [];
+    for (let node: Ubigeo | undefined = ubigeo; node; node = node.parent) names.push(node.name);
+    if (ubigeo.country) names.push(ubigeo.country.country);
+
+    return {
+        id: ubigeo.ubigeo_id,
+        name: ubigeo.name,
+        level: ubigeo.level,
+        countryId: ubigeo.country_id,
+        label: names.join(', '),
+    };
+};
 
 // Un nodo del árbol de ubigeo para selects en cascada — sin ancestros resueltos (el front ya los
 // conoce por haber seleccionado cada nivel en orden). `hasChildren` indica si conviene pedir el

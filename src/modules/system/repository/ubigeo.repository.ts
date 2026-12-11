@@ -1,5 +1,5 @@
-import { Op } from 'sequelize';
-import type { InferAttributes, WhereOptions } from 'sequelize';
+import { Op, literal } from 'sequelize';
+import type { InferAttributes, OrderItem, WhereOptions } from 'sequelize';
 import { Ubigeo, Country } from '../database/models';
 import { countReferences } from '../../../shared/utils/checkReferences';
 
@@ -35,6 +35,20 @@ export const findIdsWithChildren = async (ids: number[]): Promise<number[]> => {
     });
 
     return rows.map((row) => row.parent_id).filter((id): id is number => id !== null);
+};
+
+// Busca por nombre (cualquier nivel) con país y padres resueltos; countryId ordena ese país primero
+export const search = async (params: { q: string; countryId?: number }, limit: number) => {
+    const countryFirst: OrderItem[] = params.countryId
+        ? [[literal(`CASE WHEN "Ubigeo"."country_id" = ${Number(params.countryId)} THEN 0 ELSE 1 END`), 'ASC']]
+        : [];
+
+    return Ubigeo.findAll({
+        where: { name: { [Op.iLike]: `%${params.q}%` } },
+        include: LEAF_INCLUDE,
+        order: [...countryFirst, ['level', 'ASC'], ['name', 'ASC']],
+        limit,
+    });
 };
 
 // Busca por PK con el mismo include de findAll — usado antes de update/delete para confirmar existencia y para que el DTO tenga país + padres resueltos.

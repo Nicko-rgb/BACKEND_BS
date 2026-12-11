@@ -16,22 +16,20 @@
  *   router.get('/users', resolveAuthorization('user.view'), handler);
  */
 import type { Request, Response, NextFunction } from 'express';
-import { verificarTokenAuth } from './verificarTokenAuth';
+import { authenticateToken } from './verificarTokenAuth';
 import { resolveAuthorization as resolve } from '../../modules/auth/service/authorizationResolver.service';
 import { ForbiddenError, UnauthorizedError } from '../errors/CustomErrors';
 
 export const resolveAuthorization = (...requiredPerms: string[]) => async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-        // Adaptar el middleware de token a la secuencia async, sin ejecutar next antes de tiempo.
-        await new Promise<void>((resolveToken, rejectToken) => {
-            verificarTokenAuth(req, res, (error?: unknown) => {
-                if (error) rejectToken(error);
-                else resolveToken();
-            }).catch(rejectToken);
-        });
+        await authenticateToken(req, res);
 
         if (!req.user) {
             throw new UnauthorizedError('Autenticación requerida');
+        }
+
+        if (req.user.app !== 'admin') {
+            throw new ForbiddenError('Esta sesión no tiene acceso a la app de administración', null, 'APP_DENIED');
         }
 
         const resolved = await resolve(req.user.user_id);

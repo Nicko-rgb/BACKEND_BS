@@ -7,6 +7,11 @@ import * as AuthSessionRepository from '../../modules/auth/repository/authSessio
 import { UnauthorizedError } from '../errors/CustomErrors';
 import type { AuthenticatedUser } from '../types/auth';
 
+// Ejecuta verificarTokenAuth como promesa, para middlewares que siguen validando después del token
+export const authenticateToken = (req: Request, res: Response): Promise<void> => new Promise((resolve, reject) => {
+    verificarTokenAuth(req, res, (error?: unknown) => (error ? reject(error) : resolve())).catch(reject);
+});
+
 export const verificarTokenAuth = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     const authHeader = req.headers.authorization;
 

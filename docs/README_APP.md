@@ -186,7 +186,7 @@ Los tokens de color viven **solo** en `shared/styles/colors.css` y traen su valo
 
 ### 6.1. Login y autorización
 
-1. `POST /api/v2/auth/login` con credenciales.
+1. `POST /api/v2/auth/admin/login` (panel) o `POST /api/v2/auth/booking/login` (portal de reservas) con credenciales.
 2. Se verifican contra `dsg_bss_user` (bcrypt) y se comprueba `is_enabled`.
 3. Se emite el JWT con identidad básica.
    El JWT incluye `jti` y una sesión persistida en PostgreSQL; logout y recuperación de contraseña permiten revocarla.

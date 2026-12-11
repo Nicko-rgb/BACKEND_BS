@@ -18,6 +18,13 @@ export const listChildren = async (params: { countryId?: number; parentId?: numb
     });
 };
 
+const SEARCH_LIMIT = 20;
+
+// Autocompletar público de ubigeo por nombre, cualquier nivel
+export const search = async (params: { q: string; countryId?: number }) => {
+    return cacheUtility.withCache('system:ubigeo:search', params, () => UbigeoRepository.search(params, SEARCH_LIMIT));
+};
+
 /**
  * Crea un nodo nuevo — nivel 1 de un país (sin `parent_id`) o hijo directo de otro nodo. El
  * `level` nunca lo manda el cliente: se calcula acá a partir del padre (padre.level + 1), y se

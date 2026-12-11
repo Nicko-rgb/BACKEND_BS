@@ -1,6 +1,5 @@
 import type { Transaction } from 'sequelize';
 import * as UserRepository from '../repository/user.repository';
-import * as UserPermissionRepository from '../repository/userPermission.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
 import { assertCountryAvailable } from './user.service';
 import { ConflictError, ValidationError } from '../../../shared/errors/CustomErrors';
@@ -45,7 +44,6 @@ export const createBookingClient = async (
         phone: data.phone.trim(),
         source_from: 'booking_administrator',
     }, transaction);
-    await UserPermissionRepository.grantRoleDefaults(client.user_id, role.role_id, user.user_id, transaction);
 
     return { client };
 };

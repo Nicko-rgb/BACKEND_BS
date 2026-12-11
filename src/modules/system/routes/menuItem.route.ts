@@ -9,7 +9,7 @@ const router = createRouter();
 
 /**
  * @route GET /api/v2/system/my-menu
- * @desc  Menú de navegación del usuario autenticado, filtrado por su app (admin/booking) y su rol
+ * @desc  Menú de navegación del panel admin para el usuario autenticado, filtrado por su rol
  * @access Autenticado
  */
 router.get('/my-menu', resolveAuthorization(), getMenu);

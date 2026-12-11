@@ -3,6 +3,9 @@ import type { AuthenticatedUser } from '../types/auth';
 // Niveles de dsg_bss_role.scope_level (ver system/database/seeders/002_role.ts); cliente es null.
 export const SCOPE_LEVEL = { SYSTEM: 1, SUPER_ADMIN: 2, ADMINISTRADOR: 3, EMPLEADO: 4 } as const;
 
+// Rol de los usuarios del portal de reservas — sin permisos, solo operan sobre sus propios datos.
+export const CLIENT_ROLE_KEY = 'cliente';
+
 // Permiso que exige gestionar a un usuario según el scope_level de su rol.
 const TARGET_PERMISSION: Record<number, string> = {
     [SCOPE_LEVEL.ADMINISTRADOR]: 'user.administrator_manage',

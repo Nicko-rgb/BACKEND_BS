@@ -22,3 +22,22 @@ export const toLoginAdminDto = ({ token, user, tenantId, permissions, scopeLevel
     permissions,
     scopeLevel,
 });
+
+interface LoginBookingResult {
+    token: string;
+    user: User;
+}
+
+// Respuesta del login de reservas: usuario por `public_id`, sin password ni PK interna
+export const toLoginBookingDto = ({ token, user }: LoginBookingResult) => ({
+    token,
+    user: {
+        publicId: user.public_id,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        email: user.email,
+        phone: user.phone,
+        countryId: user.country_id,
+        role: user.roleRef?.key ?? null,
+    },
+});
