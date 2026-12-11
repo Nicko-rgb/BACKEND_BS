@@ -6,8 +6,7 @@ import { toPaginationMeta } from '../../../shared/utils/paginate';
 
 // Carga los menus correspondientes al usuario
 export const getMenu = async (req: Request, res: Response) => {
-    const app = req.user?.app === 'booking' ? 'booking' : 'admin';
-    const items = await MenuService.getMenuForUser(req.user!, app);
+    const items = await MenuService.getMenuForUser(req.user!);
     return ApiResponse.ok(res, items.map(toMenuItemDto), 'Menú obtenido exitosamente');
 };
 

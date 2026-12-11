@@ -21,9 +21,9 @@ const validateRoleIds = async (roleIds: number[]): Promise<void> => {
     }
 };
 
-// Menús activos de la app asignados al rol del usuario, incluido system.
-export const getMenuForUser = async (user: AuthenticatedUser, app: 'admin' | 'booking') => {
-    const items = await MenuItemRepository.findActiveByApp(app);
+// Menús activos del panel admin asignados al rol del usuario, incluido system.
+export const getMenuForUser = async (user: AuthenticatedUser) => {
+    const items = await MenuItemRepository.findActiveForAdmin();
     const allowedMenuIds = await RoleMenuItemRepository.findMenuIdsByRoleId(user.role_id);
     return items.filter((item) => allowedMenuIds.has(item.menu_id));
 };

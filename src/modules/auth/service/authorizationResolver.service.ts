@@ -18,7 +18,7 @@
  *
  * Se llama desde dos lugares:
  *   - `resolveAuthorization` (shared/middlewares) — en cada request autenticado.
- *   - `auth.service.ts::loginAdmin` — para obtener los permisos y construir el contexto
+ *   - `session.service.ts::loginAdmin` — para obtener los permisos y construir el contexto
  *     del frontend.
  *
  * La invalidación de este cache (invalidateRoleAuthCache/invalidateUserAuthCache) vive en

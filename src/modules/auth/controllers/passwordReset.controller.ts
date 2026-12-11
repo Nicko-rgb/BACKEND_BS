@@ -1,18 +1,6 @@
 import type { Request, Response } from 'express';
-import * as AuthService from '../service/auth.service';
 import * as PasswordResetService from '../service/passwordReset.service';
-import { toLoginAdminDto } from '../dto/loginAdmin.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
-
-export const loginAdmin = async (req: Request, res: Response) => {
-    const result = await AuthService.loginAdmin(req.validatedData);
-    return ApiResponse.ok(res, toLoginAdminDto(result), 'Sesión iniciada');
-};
-
-export const logout = async (req: Request, res: Response) => {
-    await AuthService.logout(req.user!);
-    return ApiResponse.ok(res, null, 'Sesión cerrada');
-};
 
 export const passwordRequest = async (req: Request, res: Response) => {
     const result = await PasswordResetService.processResetRequest(req.validatedData.email);

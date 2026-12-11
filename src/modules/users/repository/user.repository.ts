@@ -1,17 +1,26 @@
+import { fn, col, where } from 'sequelize';
 import type { InferAttributes, CreationAttributes, Transaction } from 'sequelize';
 import { User } from '../database/models';
+
+// Correo igual sin distinguir mayúsculas
+const emailEquals = (email: string) => where(fn('lower', col('User.email')), email.trim().toLowerCase());
 
 // Usuario con su role_id y su rol (roleRef.key, para el bloqueo de 'cliente' en el login) — ya
 // no hace falta eager-cargar directPermissions/companyAssignments acá, authorizationResolver los
 // resuelve por su cuenta (con cache) contra dsg_bss_user_permissions/dsg_bss_user_company
 // (el rol solo aporta key + scope_level).
 export const findByEmailForLogin = async (email: string) => {
-    return User.findOne({ where: { email }, include: [{ association: 'roleRef' }] });
+    return User.findOne({ where: emailEquals(email), include: [{ association: 'roleRef' }] });
+};
+
+// Usuario vinculado a una cuenta social, con su rol.
+export const findBySocialForLogin = async (provider: string, socialId: string) => {
+    return User.findOne({ where: { social_provider: provider, social_id: socialId }, include: [{ association: 'roleRef' }] });
 };
 
 // Busca por correo, incluidos los eliminados — un correo usado no se vuelve a registrar.
 export const findByEmail = async (email: string) => {
-    return User.findOne({ where: { email }, paranoid: false });
+    return User.findOne({ where: emailEquals(email), paranoid: false });
 };
 
 export const lockById = async (userId: number, transaction: Transaction) => {

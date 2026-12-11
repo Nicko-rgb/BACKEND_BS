@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import * as AuthSessionRepository from '../repository/authSession.repository';
 import sequelize from '../../../config/db';
 import { BadRequestError } from '../../../shared/errors/CustomErrors';
+import { CLIENT_ROLE_KEY } from '../../../shared/utils/roleHierarchy';
 import logger from '../../../config/logger';
 import * as UserRepository from '../../users/repository/user.repository';
 import * as PasswordResetTokenRepository from '../repository/passwordResetToken.repository';
@@ -19,23 +20,23 @@ const hashResetToken = (token: string): string => crypto.createHash('sha256').up
 
 // Clientes van al portal de reservas; el resto de roles, al panel admin
 const frontUrlFor = (roleKey: string | undefined): string => {
-    return (roleKey === 'cliente' ? process.env.FRONT_BOOKING_APP : process.env.FRONT_ADMIN_BOOKING) as string;
+    return (roleKey === CLIENT_ROLE_KEY ? process.env.FRONT_BOOKING_APP : process.env.FRONT_ADMIN_BOOKING) as string;
 };
 
 /**
  * Si el correo es de un usuario habilitado (y no pidió otro enlace hace poco), invalida sus
- * enlaces previos, guarda el hash de un token nuevo y le envía el enlace. Devuelve si se envió.
+ * enlaces previos, guarda el hash de un token nuevo y le envía el enlace.
  */
-export const processResetRequest = async (email: string): Promise<boolean> => {
+const sendResetLink = async (email: string): Promise<void> => {
     try {
         const user = await UserRepository.findByEmailForLogin(email);
         if (!user || !user.is_enabled) {
-            return false
+            return;
         }
 
         const userId = Number(user.user_id);
         const lastToken = await PasswordResetTokenRepository.findLatestByUser(userId);
-        if (lastToken && Date.now() - lastToken.created_at.getTime() < RESET_REQUEST_COOLDOWN_MS) return false;
+        if (lastToken && Date.now() - lastToken.created_at.getTime() < RESET_REQUEST_COOLDOWN_MS) return;
 
         const token = crypto.randomBytes(32).toString('base64url');
 
@@ -48,18 +49,21 @@ export const processResetRequest = async (email: string): Promise<boolean> => {
             }, transaction);
         });
 
-        const isSent = await notify(NotificationEvents.FORGOT_PASSWORD, '[Password Forgot]', {
+        await notify(NotificationEvents.FORGOT_PASSWORD, '[Password Forgot]', {
             email,
             name: user.first_name || email,
             resetUrl: `${frontUrlFor(user.roleRef?.key)}${RESET_PASSWORD_PATH}#token=${token}`,
             expiresInMinutes: RESET_TOKEN_TTL_MINUTES,
         });
-        
-        return isSent;
     } catch (error: any) {
         logger.error(`[PasswordReset] Correo de recuperación no enviado a ${email}`, { error: error.message });
-        return false;
     }
+};
+
+// Pide el enlace de recuperación — responde lo mismo exista o no el correo, sin revelar qué cuentas hay
+export const processResetRequest = async (email: string) => {
+    await sendResetLink(email);
+    return { expiresInMinutes: RESET_TOKEN_TTL_MINUTES };
 };
 
 // Comprueba que el enlace siga vigente, sin consumirlo — usado al abrir la página de nueva contraseña

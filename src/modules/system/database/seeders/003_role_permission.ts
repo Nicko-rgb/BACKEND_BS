@@ -12,16 +12,6 @@ import sequelize from '../../../../config/db';
 import { Permission, Role, RolePermission } from '../models';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
-    cliente: [
-        'booking.create',
-        'booking.view',
-        'booking.cancel',
-        'payment.create',
-
-        // Perfil propio — todo usuario autenticado puede ver/editar sus datos.
-        'user.profile_edit',
-        'user.profile_view',
-    ],
     empleado: [
         // Empresa (solo lectura de las propias, el scope filtra por asignaciones explícitas)
         'company.view',

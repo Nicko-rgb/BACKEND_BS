@@ -4,12 +4,12 @@ import { MenuItem } from '../database/models';
 import { toSequelizePagination } from '../../../shared/utils/paginate';
 import type { PaginationQuery } from '../../../shared/types/pagination';
 
-// Ítems de menú activos para una app (admin/booking) — incluye los 'both'. Orden ya resuelto acá, no en el Service.
-export const findActiveByApp = async (appAccess: 'admin' | 'booking') => {
+// Ítems de menú activos del panel admin (incluye los 'both'), ordenados por grupo y posición
+export const findActiveForAdmin = async () => {
     return MenuItem.findAll({
         where: {
             is_active: true,
-            app_access: { [Op.in]: [appAccess, 'both'] },
+            app_access: { [Op.in]: ['admin', 'both'] },
         },
         order: [
             ['group_title', 'ASC'],

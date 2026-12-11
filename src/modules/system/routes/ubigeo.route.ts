@@ -1,8 +1,8 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateQuery, validateDTO } from '../../../shared/middlewares/validateDTO';
-import { createUbigeoSchema, updateUbigeoSchema, ubigeoChildrenQuerySchema } from '../dto/ubigeo.dto';
-import { listChildren, create, update, remove } from '../controllers/ubigeo.controller';
+import { createUbigeoSchema, updateUbigeoSchema, ubigeoChildrenQuerySchema, ubigeoSearchQuerySchema } from '../dto/ubigeo.dto';
+import { listChildren, search, create, update, remove } from '../controllers/ubigeo.controller';
 
 const router = createRouter();
 
@@ -12,6 +12,13 @@ const router = createRouter();
  * @access Público
  */
 router.get('/ubigeo', validateQuery(ubigeoChildrenQuerySchema), listChildren);
+
+/**
+ * @route GET /api/v2/system/ubigeo/search
+ * @desc  Autocompletar por nombre en cualquier nivel — ?q= (mín. 2), ?country_id= prioriza ese país
+ * @access Público
+ */
+router.get('/ubigeo/search', validateQuery(ubigeoSearchQuerySchema), search);
 
 /**
  * @route POST /api/v2/system/ubigeo

@@ -8,12 +8,12 @@ import * as UserCompanyRepository from '../repository/userCompany.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
 import { assertCompanyUserLimits } from '../../saas/service/planLimits.service';
-import { assertCountryAvailable, getById } from './user.service';
+import { assertCountryAvailable, assertEmailAvailable, getById } from './user.service';
 import { canDelete, canManage, findManageableUser, findVisibleUser, isSelf, resolveEntityScope, resolveListScope } from './userAccess.service';
 import { hasFullCompanyAccess } from '../../../shared/utils/accessScope';
 import { SCOPE_LEVEL, canCreateRole } from '../../../shared/utils/roleHierarchy';
 import { invalidateUserAuthCache } from '../../../shared/utils/authorizationCache';
-import { BadRequestError, ConflictError, ForbiddenError } from '../../../shared/errors/CustomErrors';
+import { BadRequestError, ForbiddenError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { User } from '../database/models';
 import type {
@@ -29,13 +29,6 @@ interface ResolvedAssignment {
 // Empresa raíz de una entidad: ella misma o la empresa padre de la sucursal.
 const rootOf = (entity: { company_id: number; parent_company_id: number | null }): number =>
     Number(entity.parent_company_id ?? entity.company_id);
-
-const assertEmailAvailable = async (email: string, exceptUserId?: number) => {
-    const existing = await UserRepository.findByEmail(email);
-    if (existing && Number(existing.user_id) !== exceptUserId) {
-        throw new ConflictError('Ya existe un usuario registrado con este correo electrónico.');
-    }
-};
 
 // Empresas raíz con sus sucursales; incluye la empresa padre de una sucursal aunque no esté en `ids`.
 const loadRootTree = async (ids: number[]) => {

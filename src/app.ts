@@ -68,7 +68,7 @@ export function createApp(): Express {
      */
     const authLimiter = rateLimit({
         windowMs: 15 * 60 * 1000,
-        max: 10,
+        max: 15,
         standardHeaders: true,
         legacyHeaders: false,
         message: { error: 'Demasiados intentos de autenticación, intenta en 15 minutos.' }
@@ -87,8 +87,11 @@ export function createApp(): Express {
     });
 
     app.use('/api/v2/', generalLimiter);
-    app.use('/api/v2/auth/login', authLimiter);
-    app.use('/api/v2/auth/register', authLimiter);
+    app.use('/api/v2/auth/admin/login', authLimiter);
+    app.use('/api/v2/auth/booking/login', authLimiter);
+    app.use('/api/v2/auth/booking/register', authLimiter);
+    app.use('/api/v2/auth/booking/google', authLimiter);
+    app.use('/api/v2/auth/booking/facebook', authLimiter);
     app.use('/api/v2/auth/password-request', passwordResetLimiter);
     app.use('/api/v2/auth/password-reset', passwordResetLimiter);
 
