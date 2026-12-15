@@ -1,14 +1,6 @@
 /**
- * Modelo MercadoPagoCredential - Credenciales de Mercado Pago por sucursal
- *
- * Guarda el access_token (encriptado) de la cuenta de Mercado Pago que una
- * sucursal conectó para procesar sus propios cobros con tarjeta. Mientras
- * no exista un registro para una company_id dada, el sistema cae al access
- * token global de .env (ver MercadoPagoCredentialService).
- *
- * company_id debe ser una sucursal (parent_company_id NOT NULL) — es el
- * nivel donde ocurren las reservas/cobros. Una empresa principal no puede
- * conectar una cuenta acá (se valida en el Service).
+ * Cuenta de Mercado Pago conectada por OAuth a una sucursal (parent_company_id NOT NULL) para
+ * cobrar sus reservas. Sucursales con el mismo mp_user_id comparten tokens.
  */
 import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional } from 'sequelize';
 import sequelize from '../../../../config/db';
@@ -71,12 +63,12 @@ MercadoPagoCredential.init({
     refresh_token_encrypted: {
         type: DataTypes.TEXT,
         allowNull: true,
-        comment: 'Refresh token de Mercado Pago, encriptado (flujo OAuth Connect, a futuro)'
+        comment: 'Refresh token de Mercado Pago, encriptado — de un solo uso'
     },
     token_expires_at: {
         type: DataTypes.DATE,
         allowNull: true,
-        comment: 'Expiración del access_token, si el flujo OAuth Connect lo provee'
+        comment: 'Expiración del access_token — null en conexiones manuales anteriores a OAuth'
     },
     environment: {
         type: DataTypes.ENUM('SANDBOX', 'PRODUCTION'),
@@ -88,7 +80,7 @@ MercadoPagoCredential.init({
         type: DataTypes.BOOLEAN,
         allowNull: false,
         defaultValue: true,
-        comment: 'Permite desactivar la credencial sin borrarla'
+        comment: 'false = la cuenta retiró la autorización y hay que reconectarla'
     },
     connected_at: {
         type: DataTypes.DATE,

@@ -15,6 +15,7 @@ export const NotificationEvents = {
     SUBSCRIPTION_PAYMENT_RECOVERED: 'SUBSCRIPTION_PAYMENT_RECOVERED',
     SUBSCRIPTION_PAYMENT_REVERSED: 'SUBSCRIPTION_PAYMENT_REVERSED',
     SUBSCRIPTION_PAYMENT_LINK: 'SUBSCRIPTION_PAYMENT_LINK',
+    MERCADO_PAGO_RECONNECT: 'MERCADO_PAGO_RECONNECT',
 } as const;
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
@@ -90,6 +91,18 @@ export interface SubscriptionPaymentLinkPayload extends SubscriptionNoticePayloa
     expiresInDays: number;
 }
 
+// Cuenta de Mercado Pago que dejó de autorizar el cobro — branchNames son las sucursales afectadas.
+export interface MercadoPagoReconnectPayload {
+    ownerId: number;
+    ownerEmail: string;
+    ownerName: string;
+    companyId: number;
+    companyName: string;
+    branchNames: string[];
+    tenantId: string;
+    createdBy: number;
+}
+
 // Payload de cada evento — uno nuevo agrega su interface arriba y una entrada acá.
 export interface NotificationPayloads {
     [NotificationEvents.COMPANY_PENDING_PAYMENT]: CompanyPendingPaymentPayload;
@@ -105,4 +118,5 @@ export interface NotificationPayloads {
     [NotificationEvents.SUBSCRIPTION_PAYMENT_RECOVERED]: SubscriptionNoticePayload;
     [NotificationEvents.SUBSCRIPTION_PAYMENT_REVERSED]: SubscriptionPaymentReversedPayload;
     [NotificationEvents.SUBSCRIPTION_PAYMENT_LINK]: SubscriptionPaymentLinkPayload;
+    [NotificationEvents.MERCADO_PAGO_RECONNECT]: MercadoPagoReconnectPayload;
 }

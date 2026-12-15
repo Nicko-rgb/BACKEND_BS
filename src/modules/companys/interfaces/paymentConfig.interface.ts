@@ -1,16 +1,16 @@
-/**
- * Contratos de entrada de Configuración de pagos.
- *
- * Espeja `paymentConfig.schema.ts`. Solo los campos que se registran desde el
- * panel: el access token viaja en claro y se encripta antes de guardarlo.
- */
+// Contratos de Configuración de pagos.
 
-export type MpEnvironment = 'SANDBOX' | 'PRODUCTION';
+export interface ConnectMercadoPagoInput {
+    code: string;
+    state: string;
+}
 
-export interface RegisterMercadoPagoCredentialInput {
-    access_token: string;
-    public_key?: string | null;
-    environment?: MpEnvironment;
+// Contenido encriptado del `state` de OAuth.
+export interface MercadoPagoOAuthState {
+    purpose: string;
+    sucursalPublicId: string;
+    userId: string;
+    expiresAt: number;
 }
 
 export interface ManualPaymentAccountInput {

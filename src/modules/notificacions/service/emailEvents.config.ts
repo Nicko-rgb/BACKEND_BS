@@ -12,6 +12,7 @@ import { subscriptionSuspendedTemplate } from '../templates/email/subscriptionSu
 import { subscriptionPaymentRecoveredTemplate } from '../templates/email/subscriptionPaymentRecovered';
 import { subscriptionPaymentReversedTemplate } from '../templates/email/subscriptionPaymentReversed';
 import { subscriptionPaymentLinkTemplate } from '../templates/email/subscriptionPaymentLink';
+import { mercadoPagoReconnectTemplate } from '../templates/email/mercadoPagoReconnect';
 import { NotificationEvents } from '../constants/notificationEvents';
 import type { NotificationEvent, NotificationPayloads } from '../constants/notificationEvents';
 import type { Notification } from '../database/models';
@@ -188,6 +189,17 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         html: (p) => subscriptionPaymentLinkTemplate({ ...p, supportUrl: supportUrl() }),
         actionUrl: (p) => p.paymentUrl,
         actionText: () => 'Pagar mi plan',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.MERCADO_PAGO_RECONNECT]: {
+        channel: 'EMAIL',
+        notificationType: 'MERCADO_PAGO_RECONNECT',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Vuelve a conectar Mercado Pago en ${p.companyName}`,
+        html: (p) => mercadoPagoReconnectTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
     },
 };

@@ -1,32 +1,15 @@
 import Joi from 'joi';
 
-/**
- * Registro de la credencial de Mercado Pago de una sucursal.
- *
- * El access token es obligatorio y solo se acepta en el body: el backend lo
- * encripta antes de guardarlo y nunca lo devuelve. `public_key` no es secreta
- * (la usa el Brick en el frontend) y `environment` default SANDBOX.
- */
-export const registerMercadoPagoCredentialSchema = Joi.object({
-    access_token: Joi.string().trim().min(10).required().messages({
-        'string.base': 'Ingrese un token de acceso válido',
-        'string.empty': 'Ingrese el token de acceso',
-        'string.min': 'El token de acceso no parece válido',
-        'any.required': 'Ingrese el token de acceso',
+// Datos con los que Mercado Pago devuelve al usuario al panel tras autorizar.
+export const connectMercadoPagoSchema = Joi.object({
+    code: Joi.string().trim().max(500).required().messages({
+        'any.required': 'Falta el código de autorización de Mercado Pago',
+        'string.empty': 'Falta el código de autorización de Mercado Pago',
     }),
 
-    public_key: Joi.string().trim().min(10).required().messages({
-        'string.base': 'Ingrese una clave pública válida',
-        'string.empty': 'Ingrese la clave pública',
-        'string.min': 'La clave pública no parece válida',
-        'any.required': 'Ingrese la clave pública',
-    }),
-
-    environment: Joi.string().trim().valid('SANDBOX', 'PRODUCTION').required().messages({
-        'string.base': 'Seleccione un entorno válido',
-        'string.empty': 'Seleccione un entorno',
-        'any.only': 'Seleccione el entorno de pruebas o de producción',
-        'any.required': 'Seleccione un entorno',
+    state: Joi.string().trim().max(2000).required().messages({
+        'any.required': 'Falta el identificador de la conexión',
+        'string.empty': 'Falta el identificador de la conexión',
     }),
 });
 

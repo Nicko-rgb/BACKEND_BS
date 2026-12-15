@@ -1,9 +1,40 @@
+import { Op } from 'sequelize';
 import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { MercadoPagoCredential } from '../database/models';
+
+type CredentialFields = InferAttributes<MercadoPagoCredential>;
+
+// Credenciales de producción renovables que vencen antes de la fecha.
+const expiringWhere = (expiresBefore: Date) => ({
+    environment: 'PRODUCTION' as const,
+    is_active: true,
+    refresh_token_encrypted: { [Op.ne]: null },
+    token_expires_at: { [Op.lt]: expiresBefore },
+});
 
 // Credencial por sucursal_id (unique → una por sucursal).
 export const findBySucursalId = async (sucursalId: number, transaction?: Transaction) => {
     return MercadoPagoCredential.findOne({ where: { sucursal_id: sucursalId }, transaction });
+};
+
+// Cuentas de Mercado Pago con credenciales por renovar, sin repetir.
+export const findExpiringMpUserIds = async (expiresBefore: Date): Promise<string[]> => {
+    const rows = await MercadoPagoCredential.findAll({
+        where: { ...expiringWhere(expiresBefore), mp_user_id: { [Op.ne]: null } },
+        attributes: ['mp_user_id'],
+        group: ['mp_user_id'],
+    });
+    return rows.map((row) => String(row.mp_user_id));
+};
+
+// Bloquea las credenciales por renovar de una cuenta.
+export const lockExpiring = async (mpUserId: string, expiresBefore: Date, transaction: Transaction) => {
+    return MercadoPagoCredential.findAll({
+        where: { ...expiringWhere(expiresBefore), mp_user_id: mpUserId },
+        order: [['credential_id', 'ASC']],
+        lock: transaction.LOCK.UPDATE,
+        transaction,
+    });
 };
 
 export const create = async (data: CreationAttributes<MercadoPagoCredential>, transaction?: Transaction) => {
@@ -12,10 +43,20 @@ export const create = async (data: CreationAttributes<MercadoPagoCredential>, tr
 
 export const update = async (
     credential: MercadoPagoCredential,
-    data: Partial<InferAttributes<MercadoPagoCredential>>,
+    data: Partial<CredentialFields>,
     transaction?: Transaction,
 ) => {
     return credential.update(data, { transaction });
+};
+
+// Actualiza todas las sucursales conectadas a la misma cuenta de Mercado Pago.
+export const updateByMpUserId = async (
+    mpUserId: string,
+    environment: CredentialFields['environment'],
+    data: Partial<CredentialFields>,
+    transaction: Transaction,
+) => {
+    return MercadoPagoCredential.update(data, { where: { mp_user_id: mpUserId, environment }, transaction });
 };
 
 export const remove = async (credential: MercadoPagoCredential, transaction?: Transaction) => {

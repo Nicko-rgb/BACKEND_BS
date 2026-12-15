@@ -1,6 +1,7 @@
 import logger from '../config/logger';
 import { startPasswordResetCleanup } from '../modules/auth/jobs/passwordResetCleanup.job';
 import { startSubscriptionExpiration } from '../modules/saas/jobs/subscriptionExpiration.job';
+import { startMercadoPagoRenewal } from '../modules/companys/jobs/mercadoPagoRenewal.job';
 import chalk from 'chalk';
 import { toErrorMessage } from '../shared/errors/errorUtils';
 
@@ -11,6 +12,7 @@ import { toErrorMessage } from '../shared/errors/errorUtils';
 const jobStarters: Array<() => { stop: () => void }> = [
     startPasswordResetCleanup,
     startSubscriptionExpiration,
+    startMercadoPagoRenewal,
 ];
 
 /** Arranca todos los jobs registrados. Llamar una vez, después de conectar la DB. */

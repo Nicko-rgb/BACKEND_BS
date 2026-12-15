@@ -1,8 +1,9 @@
 /**
- * Cliente global de MercadoPago (fallback cuando una sucursal no tiene
- * credenciales propias conectadas — ver MercadoPagoCredential).
+ * Cliente de MercadoPago de la plataforma (cobra las suscripciones) y conexión OAuth
+ * de las cuentas de las sucursales (cobran sus reservas, ver MercadoPagoCredential).
  */
-import { MercadoPagoConfig, Payment, PreApproval } from 'mercadopago';
+import { MercadoPagoConfig, OAuth, Payment, PreApproval } from 'mercadopago';
+import { readErrorProp } from '../shared/errors/errorUtils';
 
 const client = new MercadoPagoConfig({
     accessToken: process.env.MP_ACCESS_TOKEN as string,
@@ -84,7 +85,69 @@ const updatePreapprovalCard = async (preapprovalId: string, cardToken: string) =
 // Cancela la suscripción en MercadoPago de forma definitiva (no se puede reanudar).
 const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
 
+const OAUTH_CALLBACK_PATH = '/company/payments/mercadopago/callback';
+const getOAuthRedirectUri = () => `${(process.env.FRONT_ADMIN_BOOKING as string).replace(/\/+$/, '')}${OAUTH_CALLBACK_PATH}`;
+
+export interface MpOAuthTokens {
+    access_token: string;
+    refresh_token: string;
+    public_key: string;
+    user_id: number;
+    expires_in: number;
+}
+
+// Rechazo de /oauth/token; `code` es el código de MercadoPago (invalid_grant, invalid_client...).
+export class MpOAuthError extends Error {
+    constructor(status: number, readonly code: string) {
+        super(`MercadoPago /oauth/token respondió ${status} (${code})`);
+        this.name = 'MpOAuthError';
+    }
+}
+
+// URL donde el dueño de la cuenta autoriza a la aplicación.
+const getOAuthAuthorizationUrl = (state: string): string => new OAuth(client).getAuthorizationURL({
+    options: { client_id: process.env.MP_OAUTH_CLIENT_ID, redirect_uri: getOAuthRedirectUri(), state },
+});
+
+const requestOAuthToken = async (params: Record<string, string>): Promise<MpOAuthTokens> => {
+    const response = await fetch('https://api.mercadopago.com/oauth/token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            client_id: process.env.MP_OAUTH_CLIENT_ID,
+            client_secret: process.env.MP_OAUTH_CLIENT_SECRET,
+            ...params,
+        }),
+        signal: AbortSignal.timeout(10000),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+        throw new MpOAuthError(response.status, String(readErrorProp(body, 'error') ?? readErrorProp(body, 'code') ?? 'unknown'));
+    }
+
+    const tokens = body as Partial<MpOAuthTokens> | null;
+    if (!tokens?.access_token || !tokens.refresh_token || !tokens.public_key || !tokens.user_id || !tokens.expires_in) {
+        throw new MpOAuthError(response.status, 'incomplete_response');
+    }
+    return tokens as MpOAuthTokens;
+};
+
+// Canjea el código de autorización por los tokens de la cuenta (de prueba en sandbox).
+const exchangeOAuthCode = async (code: string) => requestOAuthToken({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: getOAuthRedirectUri(),
+    ...(isSandbox && { test_token: 'true' }),
+});
+
+// Renueva los tokens de una cuenta; el refresh token usado deja de servir.
+const refreshOAuthToken = async (refreshToken: string) => requestOAuthToken({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+});
+
 export {
     client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
+    getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken,
 };
