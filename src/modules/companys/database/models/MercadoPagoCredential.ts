@@ -2,7 +2,7 @@
  * Cuenta de Mercado Pago conectada por OAuth a una sucursal (parent_company_id NOT NULL) para
  * cobrar sus reservas. Sucursales con el mismo mp_user_id comparten tokens.
  */
-import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional } from 'sequelize';
+import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
 import sequelize from '../../../../config/db';
 import type { User } from '../../../users/database/models';
 import type { Company } from './Company';
@@ -16,6 +16,8 @@ export class MercadoPagoCredential extends Model<InferAttributes<MercadoPagoCred
     declare access_token_encrypted: string;
     declare public_key: string | null;
     declare mp_user_id: string | null;
+    declare mp_account_name: CreationOptional<string | null>;
+    declare mp_account_email: CreationOptional<string | null>;
     declare refresh_token_encrypted: string | null;
     declare token_expires_at: Date | null;
     declare environment: CreationOptional<MpEnvironment>;
@@ -25,6 +27,8 @@ export class MercadoPagoCredential extends Model<InferAttributes<MercadoPagoCred
     declare user_update: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
+    declare creator?: NonAttribute<User>;
+    declare updater?: NonAttribute<User | null>;
 }
 
 MercadoPagoCredential.init({
@@ -59,6 +63,16 @@ MercadoPagoCredential.init({
         type: DataTypes.STRING(50),
         allowNull: true,
         comment: 'ID de la cuenta de Mercado Pago del dueño (útil para reconciliar webhooks)'
+    },
+    mp_account_name: {
+        type: DataTypes.STRING(150),
+        allowNull: true,
+        comment: 'Titular de la cuenta de Mercado Pago'
+    },
+    mp_account_email: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+        comment: 'Correo de la cuenta de Mercado Pago'
     },
     refresh_token_encrypted: {
         type: DataTypes.TEXT,

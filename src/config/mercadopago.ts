@@ -104,6 +104,15 @@ export interface MpOAuthTokens {
     expires_in: number;
 }
 
+// Titular de una cuenta de MercadoPago.
+export interface MpAccount {
+    first_name?: string;
+    last_name?: string;
+    nickname?: string;
+    email?: string;
+    country_id: string;
+}
+
 // Rechazo de /oauth/token; `code` es el código de MercadoPago (invalid_grant, invalid_client...).
 export class MpOAuthError extends Error {
     constructor(status: number, readonly code: string) {
@@ -154,8 +163,21 @@ const refreshOAuthToken = async (refreshToken: string) => requestOAuthToken({
     refresh_token: refreshToken,
 });
 
+// Datos del titular de la cuenta dueña del access token.
+const getOAuthAccount = async (accessToken: string): Promise<MpAccount> => {
+    const response = await fetch('https://api.mercadopago.com/users/me', {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`MercadoPago /users/me respondió ${response.status}`);
+
+    const account = await response.json() as Partial<MpAccount> | null;
+    if (!account?.country_id) throw new Error('MercadoPago /users/me no devolvió el país de la cuenta');
+    return account as MpAccount;
+};
+
 export {
     client, Payment, PreApproval, preApprovalRequest, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
-    getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken,
+    getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken, getOAuthAccount,
 };

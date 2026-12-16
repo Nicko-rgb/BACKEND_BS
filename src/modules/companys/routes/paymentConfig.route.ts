@@ -34,7 +34,7 @@ router.post('/:sucursalPublicId/mercadopago-oauth/authorization',
 
 /**
  * @route GET /api/v2/payment-config/:sucursalPublicId/mercadopago-credential
- * @desc  Estado de la conexión (`{ connected, needsReconnect, environment }`).
+ * @desc  Estado de la conexión (`{ connected, needsReconnect, environment, account }`).
  * @access system, super_admin (dueño de la empresa)
  */
 router.get('/:sucursalPublicId/mercadopago-credential',

@@ -17,6 +17,15 @@ export const findBySucursalId = async (sucursalId: number, transaction?: Transac
     return MercadoPagoCredential.findOne({ where: { sucursal_id: sucursalId }, transaction });
 };
 
+// Credencial de la sucursal con los usuarios que la crearon y actualizaron.
+export const findBySucursalIdWithUsers = async (sucursalId: number) => {
+    const attributes = ['user_id', 'first_name', 'last_name'];
+    return MercadoPagoCredential.findOne({
+        where: { sucursal_id: sucursalId },
+        include: [{ association: 'creator', attributes }, { association: 'updater', attributes }],
+    });
+};
+
 // Cuentas de Mercado Pago con credenciales por renovar, sin repetir.
 export const findExpiringMpUserIds = async (expiresBefore: Date): Promise<string[]> => {
     const rows = await MercadoPagoCredential.findAll({
