@@ -2,8 +2,8 @@
 // service/emailEvents.config.ts, o el análogo de WhatsApp a futuro). Un evento nuevo se
 // agrega acá con su interface de payload, y una entrada en el config de su canal.
 export const NotificationEvents = {
-    COMPANY_PENDING_PAYMENT: 'COMPANY_PENDING_PAYMENT',
-    COMPANY_REGISTERED: 'COMPANY_REGISTERED',
+    COMPANY_WELCOME: 'COMPANY_WELCOME',
+    COMPANY_ACTIVATED: 'COMPANY_ACTIVATED',
     FORGOT_PASSWORD: 'FORGOT_PASSWORD',
     PASSWORD_CHANGED: 'PASSWORD_CHANGED',
     SUBSCRIPTION_CANCELED: 'SUBSCRIPTION_CANCELED',
@@ -20,29 +20,22 @@ export const NotificationEvents = {
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
 
-export interface CompanyPendingPaymentPayload {
+// Datos del dueño y la empresa para los avisos de alta y activación.
+export interface CompanyNoticePayload {
     ownerId: number;
     ownerEmail: string;
     ownerName: string;
     companyId: number;
     companyName: string;
     planName: string;
-    paymentUrl: string;
-    expiresInDays: number;
     tenantId: string;
     createdBy: number;
 }
 
-// Bienvenida al dueño — empresa ya activa (alta directa, sin paso de pago).
-export interface CompanyRegisteredPayload {
-    ownerId: number;
-    ownerEmail: string;
-    ownerName: string;
-    companyId: number;
-    companyName: string;
-    planName: string;
-    tenantId: string;
-    createdBy: number;
+// Bienvenida al dueño; paymentUrl solo cuando el pago queda pendiente por link.
+export interface CompanyWelcomePayload extends CompanyNoticePayload {
+    paymentUrl: string | null;
+    expiresInDays: number;
 }
 
 // Enlace de recuperación de contraseña — resetUrl lleva el token en claro, nunca se persiste ni se loguea.
@@ -105,8 +98,8 @@ export interface MercadoPagoReconnectPayload {
 
 // Payload de cada evento — uno nuevo agrega su interface arriba y una entrada acá.
 export interface NotificationPayloads {
-    [NotificationEvents.COMPANY_PENDING_PAYMENT]: CompanyPendingPaymentPayload;
-    [NotificationEvents.COMPANY_REGISTERED]: CompanyRegisteredPayload;
+    [NotificationEvents.COMPANY_WELCOME]: CompanyWelcomePayload;
+    [NotificationEvents.COMPANY_ACTIVATED]: CompanyNoticePayload;
     [NotificationEvents.FORGOT_PASSWORD]: ForgotPasswordPayload;
     [NotificationEvents.PASSWORD_CHANGED]: PasswordChangedPayload;
     [NotificationEvents.SUBSCRIPTION_CANCELED]: SubscriptionNoticePayload;

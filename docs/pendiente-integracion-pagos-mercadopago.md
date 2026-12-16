@@ -7,14 +7,14 @@
    activo y la suscripción en `PENDING` con `gateway: 'MERCADOPAGO'` (`is_effective: false`).
 2. Fuera de la transacción, `saasCheckout.service.ts` → `createPaymentLink` crea el Preapproval
    en MercadoPago con `status: 'pending'` (sin prueba gratis) y guarda `gateway_subscription_id`.
-3. Al dueño le llega el email `COMPANY_PENDING_PAYMENT` con el link (`init_point`). Si MercadoPago
+3. Al dueño le llega el email `COMPANY_WELCOME` con el link (`init_point`). Si MercadoPago
    o el email fallan, el alta queda pendiente (el reenvío del link está pendiente de construir).
 4. El dueño autoriza su tarjeta; MercadoPago cobra la primera cuota y luego cada período.
 5. Webhook `POST /api/v2/saas/webhooks/mercadopago` (`saasWebhook.service.ts`), firma validada:
    - `subscription_authorized_payment` → `GET /authorized_payments/{id}`:
      - pago `approved`: factura `SaaSInvoice` (una por cobro, `gateway_invoice_id` único),
        período `debit_date` + 1 o 12 meses, suscripción `ACTIVE` y vigente. Con el primer cobro
-       se activa la empresa titular y se envía `COMPANY_REGISTERED`.
+       se activa la empresa titular y se envía `COMPANY_ACTIVATED`.
      - pago rechazado (`rejected` / `recycling`): `ACTIVE` → `PAST_DUE`, sigue vigente.
    - `subscription_preapproval` → `GET /preapproval/{id}`: `cancelled` → `CANCELED` con
      `cancel_at_period_end`, sigue vigente hasta `current_period_end`.

@@ -9,7 +9,37 @@ import { PAYMENT_LINK_DAYS } from './saasCheckout.service';
 import logger from '../../../config/logger';
 import { toErrorMessage } from '../../../shared/errors/errorUtils';
 import type { SaaSSubscription } from '../database/models';
-import type { SubscriptionPaymentReversedPayload } from '../../notificacions/constants/notificationEvents';
+import type { CompanyNoticePayload, SubscriptionPaymentReversedPayload } from '../../notificacions/constants/notificationEvents';
+import type { Company } from '../../companys/database/models';
+import type { User } from '../../users/database/models';
+
+interface CompanyNoticeSource {
+    company: Company;
+    owner: User;
+    planName: string;
+    createdBy: number;
+}
+
+const companyNotice = ({ company, owner, planName, createdBy }: CompanyNoticeSource): CompanyNoticePayload => ({
+    ownerId: Number(owner.user_id),
+    ownerEmail: owner.email ?? '',
+    ownerName: `${owner.first_name} ${owner.last_name}`,
+    companyId: Number(company.company_id),
+    companyName: company.name,
+    planName,
+    tenantId: company.tenant_id,
+    createdBy,
+});
+
+// Bienvenida al dueño con acceso al panel; con paymentUrl incluye el link para completar el pago.
+export const notifyCompanyWelcome = (source: CompanyNoticeSource, paymentUrl: string | null = null) => (
+    notify(NotificationEvents.COMPANY_WELCOME, '[Company Welcome]', { ...companyNotice(source), paymentUrl, expiresInDays: PAYMENT_LINK_DAYS })
+);
+
+// Aviso al dueño de que su empresa quedó activa.
+export const notifyCompanyActivated = (source: CompanyNoticeSource) => (
+    notify(NotificationEvents.COMPANY_ACTIVATED, '[Company Activated]', companyNotice(source))
+);
 
 type SubscriptionNoticeEvent = typeof NotificationEvents.SUBSCRIPTION_CANCELED
     | typeof NotificationEvents.SUBSCRIPTION_ENDED

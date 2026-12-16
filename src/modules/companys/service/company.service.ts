@@ -7,8 +7,7 @@ import * as SaaSSubscriptionRepository from '../../saas/repository/saasSubscript
 import * as SaaSPlanRepository from '../../saas/repository/saasPlan.repository';
 import * as SaaSCheckoutService from '../../saas/service/saasCheckout.service';
 import { resolveRegistrationCoverage } from './companyRegistrationScope.service';
-import { notify } from '../../notificacions/service/notification.service';
-import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
+import { notifyCompanyActivated, notifyCompanyWelcome } from '../../saas/service/subscriptionLifecycle.service';
 import * as UserRepository from '../../users/repository/user.repository';
 import * as UserCompanyRepository from '../../users/repository/userCompany.repository';
 import * as UserPermissionRepository from '../../users/repository/userPermission.repository';
@@ -19,6 +18,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../../shared/e
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { PaymentLinkResult, RegisterCompanyInput, UpdateCompanyInput, ListCompaniesQuery } from '../interfaces/company.interface';
 import type { Company } from '../database/models';
+import type { Transaction } from 'sequelize';
 
 /**
  * Empresas principales, paginado, con su dueño (resuelto por include en el repository) y su
@@ -93,157 +93,152 @@ export const updateByPublicId = async (publicId: string, data: UpdateCompanyInpu
     return withOwner(updated!);
 };
 
+type NewCompany = RegisterCompanyInput['company'];
+type NewOwner = NonNullable<RegisterCompanyInput['owner']>;
+
+// Documento libre y país activo de la empresa a registrar.
+export const assertCompanyRegistrable = async (company: NewCompany) => {
+    if (await CompanyRepository.findByDocument(company.document)) {
+        throw new ConflictError('Ya existe una empresa registrada con este número de documento.');
+    }
+    const country = await CountryRepository.findById(company.country_id);
+    if (!country) throw new BadRequestError('El país seleccionado no existe.');
+    if (!country.is_active) throw new BadRequestError('El país seleccionado no está disponible actualmente.');
+};
+
+// Fila de la empresa raíz y acceso del dueño a ella; la primaria declara al dueño del tenant y queda pendiente de pago.
+const createRootCompany = async (company: NewCompany, ownerUserId: number, tenantId: string, isPrimary: boolean, createdBy: number, transaction: Transaction) => {
+    const newCompany = await CompanyRepository.create({
+        name: company.name,
+        address: company.address,
+        document: company.document,
+        phone_cell: company.phone_cell,
+        phone: company.phone || null,
+        website: null,
+        country_id: company.country_id,
+        ubigeo_id: company.ubigeo_id,
+        tenant_id: tenantId,
+        public_id: idPublicId(),
+        parent_company_id: null,
+        status: null,
+        postal_code: null,
+        latitude: null,
+        longitude: null,
+        description: null,
+        is_enabled: isPrimary ? 'P' : 'A',
+        owner_user_id: isPrimary ? ownerUserId : null,
+        user_create: createdBy,
+        user_update: null,
+    }, transaction);
+
+    await UserCompanyRepository.create({
+        user_id: ownerUserId,
+        company_id: Number(newCompany.company_id),
+        tenant_id: tenantId,
+        created_by: createdBy,
+    }, transaction);
+
+    return newCompany;
+};
+
 /**
- * Alta de primaria: crea dueño activo, empresa en 'P' y suscripción PENDING, y envía el link de pago.
- * Alta de hermana: la vincula a la suscripción y al dueño del grupo.
+ * Empresa primaria de un tenant nuevo: dueño super_admin activo con los permisos de su rol y la
+ * empresa pendiente de pago ('P'). Sin createdBy (autoalta) la empresa queda creada por el dueño.
+ */
+export const createPrimaryCompany = async (company: NewCompany, owner: NewOwner, tenantId: string, createdBy: number | null, transaction: Transaction) => {
+    const email = owner.email.trim().toLowerCase();
+    if (await UserRepository.findByEmail(email)) throw new ConflictError('Ya existe un usuario registrado con este correo electrónico.');
+    const role = await RoleRepository.findByKey('super_admin');
+    if (!role?.is_active) throw new BadRequestError('El rol no está configurado o activo en el sistema.');
+
+    const newOwner = await UserRepository.create({
+        first_name: owner.first_name,
+        last_name: owner.last_name,
+        email,
+        password: await bcrypt.hash(owner.password, 10),
+        social_id: null,
+        social_provider: null,
+        role_id: role.role_id,
+        tenant_id: tenantId,
+        public_id: idPublicId(),
+        is_enabled: true,
+        country_id: owner.country_id,
+        date_birth: owner.date_birth || null,
+        gender: null,
+        document_type: owner.document_type,
+        document_number: owner.document_number,
+        phone: owner.phone,
+        ubigeo_id: null,
+        preferences: null,
+        default_payment_type_id: null,
+        user_create: createdBy,
+    }, transaction);
+    await UserPermissionRepository.grantRoleDefaults(Number(newOwner.user_id), Number(role.role_id), createdBy, transaction);
+
+    const ownerId = Number(newOwner.user_id);
+    const newCompany = await createRootCompany(company, ownerId, tenantId, true, createdBy ?? ownerId, transaction);
+    return { company: newCompany, owner: newOwner };
+};
+
+// Empresa hermana: hereda el dueño del grupo y se suma a su suscripción.
+const createSisterCompany = async (company: NewCompany, tenantId: string, subscriptionId: number, createdBy: number, transaction: Transaction) => {
+    const inherited = await CompanyRepository.findOwnerByTenantId(tenantId, transaction);
+    if (!inherited?.owner) throw new ConflictError('El grupo no tiene un dueño asignado.');
+
+    const newCompany = await createRootCompany(company, Number(inherited.owner.user_id), tenantId, false, createdBy, transaction);
+    await SaaSSubscriptionRepository.linkToCompany(subscriptionId, newCompany.company_id, false, transaction);
+    return { company: newCompany, owner: inherited.owner };
+};
+
+/**
+ * Alta desde el panel. Primaria: dueño, empresa, suscripción PENDING y link de pago por correo.
+ * Hermana: se vincula a la suscripción y al dueño del grupo.
  */
 export const register = async (payload: RegisterCompanyInput, user: AuthenticatedUser) => {
     const { company, owner, plan: planInput } = payload;
 
-    if (await CompanyRepository.findByDocument(company.document)) {
-        throw new ConflictError('Ya existe una empresa registrada con este número de documento.');
-    }
-
     if (hasFullCompanyAccess(user) && !owner) throw new BadRequestError('La empresa primaria requiere un dueño.');
     if (!hasFullCompanyAccess(user) && owner) throw new BadRequestError('La empresa hermana hereda al dueño del grupo.');
-    const ownerEmail = owner?.email.trim();
-    if (ownerEmail && await UserRepository.findByEmail(ownerEmail)) {
-        throw new ConflictError('Ya existe un usuario registrado con este correo electrónico.');
-    }
-
-    const country = await CountryRepository.findById(company.country_id);
-    if (!country) throw new BadRequestError('El país seleccionado no existe.');
-    if (!country.is_active) throw new BadRequestError('El país seleccionado no está disponible actualmente.');
-
-    const superAdminRole = owner ? await RoleRepository.findByKey('super_admin') : null;
-    if (owner && (!superAdminRole || !superAdminRole.is_active)) throw new BadRequestError('El rol no está configurado o activo en el sistema.');
-
-    const publicId = idPublicId();
-    const ownerPublicId = idPublicId();
-    const hashedPassword = owner ? await bcrypt.hash(owner.password, 10) : null;
+    await assertCompanyRegistrable(company);
 
     const { newCompany, newUser, coverage, subscription } = await sequelize.transaction(async (transaction) => {
         const coverage = await resolveRegistrationCoverage(payload, user, transaction);
-        const { tenantId } = coverage;
-        const isPrimary = coverage.subscriptionId === null;
-        const inheritedOwner = isPrimary ? null : await CompanyRepository.findOwnerByTenantId(tenantId, transaction);
-        if (!isPrimary && !inheritedOwner?.owner) throw new ConflictError('El grupo no tiene un dueño asignado.');
-        const newUser = owner ? await UserRepository.create({
-            first_name: owner.first_name,
-            last_name: owner.last_name,
-            email: ownerEmail!,
-            password: hashedPassword,
-            social_id: null,
-            social_provider: null,
-            role_id: superAdminRole!.role_id,
-            tenant_id: tenantId,
-            public_id: ownerPublicId,
-            is_enabled: true,
-            country_id: owner.country_id,
-            date_birth: owner.date_birth || null,
-            gender: null,
-            document_type: owner.document_type,
-            document_number: owner.document_number,
-            phone: owner.phone,
-            ubigeo_id: null,
-            preferences: null,
-            default_payment_type_id: null,
-            user_create: user.user_id,
-        }, transaction) : inheritedOwner!.owner!;
 
-        if (owner) {
-            // Set inicial del dueño = plantilla del rol super_admin (después se edita por usuario).
-            await UserPermissionRepository.grantRoleDefaults(
-                Number(newUser.user_id),
-                Number(superAdminRole!.role_id),
-                user.user_id,
-                transaction
-            );
+        if (coverage.subscriptionId !== null) {
+            const sister = await createSisterCompany(company, coverage.tenantId, coverage.subscriptionId, user.user_id, transaction);
+            return { newCompany: sister.company, newUser: sister.owner, coverage, subscription: null };
         }
 
-        const newCompany = await CompanyRepository.create({
-            name: company.name,
-            address: company.address,
-            document: company.document,
-            phone_cell: company.phone_cell,
-            phone: company.phone || null,
-            website: null,
-            country_id: company.country_id,
-            ubigeo_id: company.ubigeo_id,
-            tenant_id: tenantId,
-            public_id: publicId,
-            parent_company_id: null,
-            status: null,
-            postal_code: null,
-            latitude: null,
-            longitude: null,
-            description: null,
-            is_enabled: isPrimary ? 'P' : 'A',
-            // Dueño único del tenant, declarado solo en la empresa primaria.
-            owner_user_id: isPrimary ? Number(newUser.user_id) : null,
-            user_create: user.user_id,
-            user_update: null,
+        const primary = await createPrimaryCompany(company, owner!, coverage.tenantId, user.user_id, transaction);
+        const subscription = await SaaSCheckoutService.openSubscription({
+            companyId: Number(primary.company.company_id),
+            planId: coverage.planId,
+            billingPeriod: planInput!.billing_period,
+            leadUuid: null,
         }, transaction);
-
-        // El dueño accede a cada empresa raíz de su grupo: al crear la primaria es el
-        // dueño nuevo, al crear una hermana es el dueño heredado.
-        await UserCompanyRepository.create({
-            user_id: Number(newUser.user_id),
-            company_id: Number(newCompany.company_id),
-            tenant_id: tenantId,
-            created_by: user.user_id,
-        }, transaction);
-
-        const subscription = isPrimary ? await SaaSSubscriptionRepository.create({
-            plan_id: coverage.planId,
-            public_id: idPublicId(),
-            status: 'PENDING',
-            billing_period: planInput!.billing_period,
-            gateway: 'MERCADOPAGO',
-            gateway_payment_id: null,
-            gateway_payer_email: null,
-            current_period_start: null,
-            current_period_end: null,
-            cancel_at_period_end: false,
-            lead_uuid: null,
-        }, transaction) : null;
-
-        const subscriptionId = subscription ? Number(subscription.subscription_id) : coverage.subscriptionId!;
-        await SaaSSubscriptionRepository.linkToCompany(subscriptionId, newCompany.company_id, isPrimary, transaction);
-
-        return { newCompany, newUser, coverage, subscription };
+        return { newCompany: primary.company, newUser: primary.owner, coverage, subscription };
     });
 
     // Recarga con el include de dueño (findByIdWithOwner) para poder armar el mismo DTO que
     // usa el listado — la instancia devuelta por Company.create() no trae las asociaciones.
     const companyWithOwner = await CompanyRepository.findByIdWithOwner(newCompany.company_id);
     const plans = await SaaSSubscriptionRepository.findPlansByCompanyIds([newCompany.company_id]);
+    const notice = { company: newCompany, owner: newUser, planName: coverage.planName, createdBy: user.user_id };
 
-    const ownerData = {
-        ownerId: Number(newUser.user_id),
-        ownerEmail: newUser.email ?? '',
-        ownerName: `${newUser.first_name} ${newUser.last_name}`,
-        companyId: Number(newCompany.company_id),
-        companyName: company.name,
-        planName: coverage.planName,
-        tenantId: coverage.tenantId,
-        createdBy: user.user_id,
-    };
-
-    // Fuera de la transacción: un fallo de MercadoPago o del email no revierte el alta.
-    let paymentLink: PaymentLinkResult = null;
-    if (subscription) {
-        try {
-            const plan = await SaaSPlanRepository.findById(coverage.planId);
-            const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, planInput!.billing_period, ownerData.ownerEmail);
-            paymentLink = await notify(NotificationEvents.COMPANY_PENDING_PAYMENT, '[Company Pending Payment]', { ...ownerData, paymentUrl, expiresInDays: SaaSCheckoutService.PAYMENT_LINK_DAYS }) ? 'SENT' : 'FAILED';
-        } catch (err) {
-            paymentLink = 'FAILED';
-            logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });
-        }
-    } else {
-        await notify(NotificationEvents.COMPANY_REGISTERED, '[Company Register]', ownerData);
+    if (!subscription) {
+        await notifyCompanyActivated(notice);
+        return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink: null };
     }
 
+    // Fuera de la transacción: un fallo de MercadoPago o del email no revierte el alta.
+    let paymentLink: PaymentLinkResult;
+    try {
+        const plan = await SaaSPlanRepository.findById(coverage.planId);
+        const paymentUrl = await SaaSCheckoutService.createPaymentLink(subscription, plan!, newUser.email ?? '');
+        paymentLink = await notifyCompanyWelcome(notice, paymentUrl) ? 'SENT' : 'FAILED';
+    } catch (err) {
+        paymentLink = 'FAILED';
+        logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });
+    }
     return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink };
 };

@@ -1,6 +1,6 @@
 import type { InferAttributes } from 'sequelize';
-import { companyPendingPaymentTemplate } from '../templates/email/companyPendingPayment';
-import { companyRegisteredTemplate } from '../templates/email/companyRegistered';
+import { companyWelcomeTemplate } from '../templates/email/companyWelcome';
+import { companyActivatedTemplate } from '../templates/email/companyActivated';
 import { forgotPasswordTemplate } from '../templates/email/forgotPassword';
 import { passwordChangedTemplate } from '../templates/email/passwordChanged';
 import { subscriptionCanceledTemplate } from '../templates/email/subscriptionCanceled';
@@ -43,31 +43,26 @@ export interface EmailEventConfig<P> {
  * viven en su propio mapa, en whatsappEvents.config.ts).
  */
 export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventConfig<NotificationPayloads[E]> }> = {
-    [NotificationEvents.COMPANY_PENDING_PAYMENT]: {
-        channel: 'EMAIL',
-        notificationType: 'PENDING_PAYMENT',
-        relatedEntityType: 'COMPANY',
-        to: (p) => p.ownerEmail,
-        subject: (p) => `Activa tu empresa ${p.companyName} en Booking Sport`,
-        html: (p) => companyPendingPaymentTemplate({ ownerName: p.ownerName, companyName: p.companyName, planName: p.planName, paymentUrl: p.paymentUrl, expiresInDays: p.expiresInDays, supportUrl: supportUrl() }),
-        actionUrl: (p) => p.paymentUrl,
-        actionText: () => 'Activar mi empresa',
-        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
-    },
-    [NotificationEvents.COMPANY_REGISTERED]: {
+    [NotificationEvents.COMPANY_WELCOME]: {
         channel: 'EMAIL',
         notificationType: 'WELCOME',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `¡Bienvenido a Booking Sport! Tu empresa ${p.companyName} ya está activa`,
-        html: (p) => companyRegisteredTemplate({
-            ownerName: p.ownerName,
-            companyName: p.companyName,
-            planName: p.planName,
-            adminPanelUrl: process.env.FRONT_ADMIN_BOOKING || 'http://localhost:3000',
-        }),
-        actionUrl: () => null,
-        actionText: () => null,
+        subject: (p) => `¡Bienvenido a Booking Sport! Tu empresa ${p.companyName} fue registrada`,
+        html: (p) => companyWelcomeTemplate({ ...p, adminPanelUrl: adminPanelUrl(), supportUrl: supportUrl() }),
+        actionUrl: (p) => p.paymentUrl ?? adminPanelUrl(),
+        actionText: (p) => (p.paymentUrl ? 'Activar mi empresa' : 'Ir al panel'),
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.COMPANY_ACTIVATED]: {
+        channel: 'EMAIL',
+        notificationType: 'COMPANY_ACTIVATED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Tu empresa ${p.companyName} ya está activa en Booking Sport`,
+        html: (p) => companyActivatedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
     },
     [NotificationEvents.FORGOT_PASSWORD]: {

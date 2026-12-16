@@ -18,9 +18,10 @@ export interface PurchasePlanInput {
     billingPeriod: 'monthly' | 'yearly';
 }
 
-export interface UpdateCardInput {
+export interface PaymentCardInput {
     cardToken: string;
     paymentMethodId: string;
     paymentTypeId: string | null;
     lastFour: string;
+    deviceId: string | null;
 }

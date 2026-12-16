@@ -77,92 +77,97 @@ const COMPANY_FIELDS = {
         }),
 };
 
-// Alta de empresa (wizard de 3 pasos) — payload anidado, un objeto por paso del frontend.
+// Bloques del alta de empresa primaria, compartidos con el checkout público de saas.
+export const newCompanySchema = Joi.object({
+    name: COMPANY_FIELDS.name.required(),
+    document: COMPANY_FIELDS.document.required(),
+    country_id: COMPANY_FIELDS.country_id.required(),
+    ubigeo_id: COMPANY_FIELDS.ubigeo_id.required(),
+    address: COMPANY_FIELDS.address.required(),
+    phone_cell: COMPANY_FIELDS.phone_cell.required(),
+    phone: COMPANY_FIELDS.phone,
+});
+
+export const newOwnerSchema = Joi.object({
+    first_name: Joi.string().trim().min(2).max(100).required()
+        .messages({
+            'string.empty': 'El nombre del dueño es requerido',
+            'string.min': 'El nombre del dueño debe tener al menos 2 caracteres',
+            'string.max': 'El nombre del dueño no puede superar 100 caracteres',
+            'any.required': 'El nombre del dueño es requerido',
+        }),
+    last_name: Joi.string().trim().min(2).max(100).required()
+        .messages({
+            'string.empty': 'El apellido del dueño es requerido',
+            'string.min': 'El apellido del dueño debe tener al menos 2 caracteres',
+            'string.max': 'El apellido del dueño no puede superar 100 caracteres',
+            'any.required': 'El apellido del dueño es requerido',
+        }),
+    // Requerido acá (a diferencia de la edición de usuario) — es el usuario de acceso del
+    // dueño nuevo, a diferencia de un usuario invitado que ya existe y puede no tener correo.
+    email: Joi.string().trim().email().required()
+        .messages({
+            'string.empty': 'El correo es requerido',
+            'string.email': 'El correo no es válido',
+            'any.required': 'El correo es requerido',
+        }),
+    password: Joi.string().min(8).max(100).required()
+        .messages({
+            'string.empty': 'La contraseña es requerida',
+            'string.min': 'La contraseña debe tener al menos 8 caracteres',
+            'string.max': 'La contraseña no puede superar 100 caracteres',
+            'any.required': 'La contraseña es requerida',
+        }),
+    phone: Joi.string().trim().max(20).required()
+        .messages({
+            'string.empty': 'El teléfono del dueño es requerido',
+            'string.max': 'El teléfono del dueño no puede superar 20 caracteres',
+            'any.required': 'El teléfono del dueño es requerido',
+        }),
+    country_id: Joi.number().integer().positive().required()
+        .messages({
+            'number.base': 'El país del dueño es requerido',
+            'number.integer': 'El país seleccionado no es válido',
+            'number.positive': 'El país seleccionado no es válido',
+            'any.required': 'El país del dueño es requerido',
+        }),
+    document_type: Joi.string().valid(...DOCUMENT_TYPE_VALUES).required()
+        .messages({
+            'any.only': 'Tipo de documento no válido',
+            'any.required': 'El tipo de documento es requerido',
+        }),
+    document_number: Joi.string().trim().max(50).required()
+        .messages({
+            'string.empty': 'El número de documento es requerido',
+            'string.max': 'El número de documento no puede superar 50 caracteres',
+            'any.required': 'El número de documento es requerido',
+        }),
+    // String, no Joi.date() — evita el corrimiento de
+    // un día que introduce la conversión de zona horaria al guardar un DATEONLY.
+    date_birth: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('', null)
+        .messages({ 'string.pattern.base': 'Formato de fecha inválido, usar YYYY-MM-DD' }),
+});
+
+export const planSelectionSchema = Joi.object({
+    plan_public_id: publicIdSchema.required()
+        .messages({
+            'string.guid': 'El plan seleccionado no es válido',
+            'any.required': 'El plan es requerido',
+        }),
+    billing_period: Joi.string().valid('monthly', 'yearly').required()
+        .messages({
+            'any.only': 'El período de facturación debe ser monthly o yearly',
+            'any.required': 'El período de facturación es requerido',
+        }),
+});
+
+// Alta de empresa desde el panel — payload anidado, un objeto por paso del frontend.
 // El service decide: system contrata un plan; usuarios acotados heredan el de su árbol.
 export const registerCompanySchema = Joi.object({
     source_company_public_id: publicIdSchema,
-    company: Joi.object({
-        name: COMPANY_FIELDS.name.required(),
-        document: COMPANY_FIELDS.document.required(),
-        country_id: COMPANY_FIELDS.country_id.required(),
-        ubigeo_id: COMPANY_FIELDS.ubigeo_id.required(),
-        address: COMPANY_FIELDS.address.required(),
-        phone_cell: COMPANY_FIELDS.phone_cell.required(),
-        phone: COMPANY_FIELDS.phone,
-    }).required().messages({ 'any.required': 'Los datos de la empresa son requeridos' }),
-
-    owner: Joi.object({
-        first_name: Joi.string().trim().min(2).max(100).required()
-            .messages({
-                'string.empty': 'El nombre del dueño es requerido',
-                'string.min': 'El nombre del dueño debe tener al menos 2 caracteres',
-                'string.max': 'El nombre del dueño no puede superar 100 caracteres',
-                'any.required': 'El nombre del dueño es requerido',
-            }),
-        last_name: Joi.string().trim().min(2).max(100).required()
-            .messages({
-                'string.empty': 'El apellido del dueño es requerido',
-                'string.min': 'El apellido del dueño debe tener al menos 2 caracteres',
-                'string.max': 'El apellido del dueño no puede superar 100 caracteres',
-                'any.required': 'El apellido del dueño es requerido',
-            }),
-        // Requerido acá (a diferencia de la edición de usuario) — es el usuario de acceso del
-        // dueño nuevo, a diferencia de un usuario invitado que ya existe y puede no tener correo.
-        email: Joi.string().trim().email().required()
-            .messages({
-                'string.empty': 'El correo es requerido',
-                'string.email': 'El correo no es válido',
-                'any.required': 'El correo es requerido',
-            }),
-        password: Joi.string().min(8).max(100).required()
-            .messages({
-                'string.empty': 'La contraseña es requerida',
-                'string.min': 'La contraseña debe tener al menos 8 caracteres',
-                'string.max': 'La contraseña no puede superar 100 caracteres',
-                'any.required': 'La contraseña es requerida',
-            }),
-        phone: Joi.string().trim().max(20).required()
-            .messages({
-                'string.empty': 'El teléfono del dueño es requerido',
-                'string.max': 'El teléfono del dueño no puede superar 20 caracteres',
-                'any.required': 'El teléfono del dueño es requerido',
-            }),
-        country_id: Joi.number().integer().positive().required()
-            .messages({
-                'number.base': 'El país del dueño es requerido',
-                'number.integer': 'El país seleccionado no es válido',
-                'number.positive': 'El país seleccionado no es válido',
-                'any.required': 'El país del dueño es requerido',
-            }),
-        document_type: Joi.string().valid(...DOCUMENT_TYPE_VALUES).required()
-            .messages({
-                'any.only': 'Tipo de documento no válido',
-                'any.required': 'El tipo de documento es requerido',
-            }),
-        document_number: Joi.string().trim().max(50).required()
-            .messages({
-                'string.empty': 'El número de documento es requerido',
-                'string.max': 'El número de documento no puede superar 50 caracteres',
-                'any.required': 'El número de documento es requerido',
-            }),
-        // String, no Joi.date() — evita el corrimiento de
-        // un día que introduce la conversión de zona horaria al guardar un DATEONLY.
-        date_birth: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow('', null)
-            .messages({ 'string.pattern.base': 'Formato de fecha inválido, usar YYYY-MM-DD' }),
-    }),
-
-    plan: Joi.object({
-        plan_public_id: publicIdSchema.required()
-            .messages({
-                'string.guid': 'El plan seleccionado no es válido',
-                'any.required': 'El plan es requerido',
-            }),
-        billing_period: Joi.string().valid('monthly', 'yearly').required()
-            .messages({
-                'any.only': 'El período de facturación debe ser monthly o yearly',
-                'any.required': 'El período de facturación es requerido',
-            }),
-    }),
+    company: newCompanySchema.required().messages({ 'any.required': 'Los datos de la empresa son requeridos' }),
+    owner: newOwnerSchema,
+    plan: planSelectionSchema,
 });
 
 // Autoedición de la propia empresa — todo opcional (PUT parcial). `document` (RUC) incluido

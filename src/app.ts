@@ -86,7 +86,20 @@ export function createApp(): Express {
         message: { error: 'Demasiadas solicitudes de recuperación, intenta en 15 minutos.' }
     });
 
+    /**
+     * Rate limiting del checkout público — cada intento llama a MercadoPago.
+     * 10 intentos por IP cada 15 minutos.
+     */
+    const checkoutLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: { error: 'Demasiados intentos de pago, intenta en 15 minutos.' }
+    });
+
     app.use('/api/v2/', generalLimiter);
+    app.use('/api/v2/saas/checkout', checkoutLimiter);
     app.use('/api/v2/auth/admin/login', authLimiter);
     app.use('/api/v2/auth/booking/login', authLimiter);
     app.use('/api/v2/auth/booking/register', authLimiter);

@@ -1,15 +1,15 @@
 import { base } from './base';
 
-export interface CompanyRegisteredData {
+export interface CompanyActivatedData {
     ownerName: string;
     companyName: string;
     planName: string;
     adminPanelUrl: string;
 }
 
-// Email de bienvenida cuando la empresa queda activa.
-export const companyRegisteredTemplate = ({ ownerName, companyName, planName, adminPanelUrl }: CompanyRegisteredData): string => base({
-    title: '¡Bienvenido a Booking Sport!',
+// Aviso al dueño de que su empresa quedó activa.
+export const companyActivatedTemplate = ({ ownerName, companyName, planName, adminPanelUrl }: CompanyActivatedData): string => base({
+    title: 'Tu empresa ya está activa',
     content: `
         <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">¡Felicidades, ${ownerName}!</h2>
         <p style="margin:0 0 20px;font-size:15px;color:#1a202c;font-weight:600;">
@@ -28,7 +28,7 @@ export const companyRegisteredTemplate = ({ ownerName, companyName, planName, ad
         </div>
         <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px 20px;margin-top:8px;">
             <p style="margin:0;font-size:13px;color:#166534;">
-                💡 Primeros pasos: creá tus sucursales → configurá los espacios → establecé horarios y precios.
+                💡 Primeros pasos: crea tus sucursales → configura los espacios → establece horarios y precios.
             </p>
         </div>
     `,

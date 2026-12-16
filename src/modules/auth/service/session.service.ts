@@ -8,7 +8,7 @@ import { verifyFacebookAccessToken } from '../../../config/facebookAuth';
 import * as AuthSessionRepository from '../repository/authSession.repository';
 import * as UserRepository from '../../users/repository/user.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
-import { assertCountryAvailable, assertEmailAvailable } from '../../users/service/user.service';
+import { assertEmailAvailable } from '../../users/service/user.service';
 import { resolveAuthorization } from './authorizationResolver.service';
 import { UnauthorizedError, ForbiddenError, BadRequestError, ConflictError } from '../../../shared/errors/CustomErrors';
 import { CLIENT_ROLE_KEY } from '../../../shared/utils/roleHierarchy';
@@ -26,12 +26,10 @@ interface RegisterBookingInput {
     email: string;
     password: string;
     phone: string;
-    country_id: number;
 }
 
 interface SocialLoginInput {
     credential: string;
-    country_id?: number;
 }
 
 interface SocialProfile {
@@ -144,7 +142,7 @@ const createClient = async (data: Omit<CreationAttributes<User>, 'role_id'>) => 
  * Cliente de una cuenta social: por proveedor + id; si no, por correo (vincula la cuenta si no tiene
  * otra red); si no existe, lo registra con nombre, id de la red y correo si lo hay.
  */
-const findOrCreateSocialClient = async (profile: SocialProfile, countryId?: number) => {
+const findOrCreateSocialClient = async (profile: SocialProfile) => {
     const linked = await UserRepository.findBySocialForLogin(profile.provider, profile.socialId);
     if (linked) return linked;
 
@@ -158,15 +156,12 @@ const findOrCreateSocialClient = async (profile: SocialProfile, countryId?: numb
         return user;
     }
 
-    if (countryId) await assertCountryAvailable(countryId);
-
     return createClient({
         first_name: profile.firstName,
         last_name: profile.lastName,
         email: profile.email,
         social_id: profile.socialId,
         social_provider: profile.provider,
-        country_id: countryId ?? null,
     });
 };
 
@@ -183,7 +178,6 @@ export const loginBooking = async (credentials: LoginInput) => {
 // Alta de cliente desde el portal de reservas — crea la cuenta y abre su sesión
 export const registerBooking = async ({ password, ...person }: RegisterBookingInput) => {
     await assertEmailAvailable(person.email);
-    await assertCountryAvailable(person.country_id);
 
     const user = await createClient({ ...person, password: await bcrypt.hash(password, 10) });
     const token = await openSession(user, 'booking');
@@ -192,8 +186,8 @@ export const registerBooking = async ({ password, ...person }: RegisterBookingIn
 };
 
 // Login o registro rápido con una cuenta social ya verificada
-const loginSocial = async (profile: SocialProfile, countryId?: number) => {
-    const user = await findOrCreateSocialClient(profile, countryId);
+const loginSocial = async (profile: SocialProfile) => {
+    const user = await findOrCreateSocialClient(profile);
     assertBookingAccess(user);
 
     const token = await openSession(user, 'booking');
@@ -202,7 +196,7 @@ const loginSocial = async (profile: SocialProfile, countryId?: number) => {
 };
 
 // Login o registro rápido con el botón oficial de Google (ID token)
-export const loginGoogle = async ({ credential, country_id }: SocialLoginInput) => {
+export const loginGoogle = async ({ credential }: SocialLoginInput) => {
     const payload = await verifyGoogleIdToken(credential).catch(() => undefined);
     if (!payload?.sub || !payload.email || !payload.email_verified) {
         throw new UnauthorizedError('No se pudo verificar tu cuenta de Google');
@@ -214,11 +208,11 @@ export const loginGoogle = async ({ credential, country_id }: SocialLoginInput) 
         email: payload.email.toLowerCase(),
         firstName: payload.given_name ?? payload.name ?? payload.email,
         lastName: payload.family_name ?? '',
-    }, country_id);
+    });
 };
 
 // Login o registro rápido con Facebook (access token del SDK); sin correo se registra solo por su id
-export const loginFacebook = async ({ credential, country_id }: SocialLoginInput) => {
+export const loginFacebook = async ({ credential }: SocialLoginInput) => {
     const profile = await verifyFacebookAccessToken(credential).catch(() => null);
     if (!profile) throw new UnauthorizedError('No se pudo verificar tu cuenta de Facebook');
 
@@ -228,7 +222,7 @@ export const loginFacebook = async ({ credential, country_id }: SocialLoginInput
         email: profile.email?.toLowerCase() ?? null,
         firstName: profile.first_name ?? profile.name ?? 'Cliente',
         lastName: profile.last_name ?? '',
-    }, country_id);
+    });
 };
 
 export const logout = async (user: AuthenticatedUser): Promise<void> => {
