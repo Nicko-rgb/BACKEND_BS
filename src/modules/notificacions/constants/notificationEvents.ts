@@ -16,6 +16,8 @@ export const NotificationEvents = {
     SUBSCRIPTION_PAYMENT_REVERSED: 'SUBSCRIPTION_PAYMENT_REVERSED',
     SUBSCRIPTION_PAYMENT_LINK: 'SUBSCRIPTION_PAYMENT_LINK',
     MERCADO_PAGO_RECONNECT: 'MERCADO_PAGO_RECONNECT',
+    MERCADO_PAGO_CONNECTED: 'MERCADO_PAGO_CONNECTED',
+    MERCADO_PAGO_DISCONNECTED: 'MERCADO_PAGO_DISCONNECTED',
 } as const;
 
 export type NotificationEvent = typeof NotificationEvents[keyof typeof NotificationEvents];
@@ -96,6 +98,22 @@ export interface MercadoPagoReconnectPayload {
     createdBy: number;
 }
 
+// Cuenta de Mercado Pago conectada o desconectada de una sucursal — changedBy es quien hizo el cambio.
+export interface MercadoPagoAccountPayload {
+    ownerId: number;
+    ownerEmail: string;
+    ownerName: string;
+    companyId: number;
+    companyName: string;
+    branchName: string;
+    accountName: string;
+    accountEmail: string | null;
+    changedBy: string;
+    changedAt: Date;
+    tenantId: string;
+    createdBy: number;
+}
+
 // Payload de cada evento — uno nuevo agrega su interface arriba y una entrada acá.
 export interface NotificationPayloads {
     [NotificationEvents.COMPANY_WELCOME]: CompanyWelcomePayload;
@@ -112,4 +130,6 @@ export interface NotificationPayloads {
     [NotificationEvents.SUBSCRIPTION_PAYMENT_REVERSED]: SubscriptionPaymentReversedPayload;
     [NotificationEvents.SUBSCRIPTION_PAYMENT_LINK]: SubscriptionPaymentLinkPayload;
     [NotificationEvents.MERCADO_PAGO_RECONNECT]: MercadoPagoReconnectPayload;
+    [NotificationEvents.MERCADO_PAGO_CONNECTED]: MercadoPagoAccountPayload;
+    [NotificationEvents.MERCADO_PAGO_DISCONNECTED]: MercadoPagoAccountPayload;
 }

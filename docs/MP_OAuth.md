@@ -55,7 +55,7 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 
 ## 4. Base de datos
 
-**No requiere migración.** `dsg_bss_mercadopago_credential` ya tiene los campos:
+`dsg_bss_mercadopago_credential`. La migración `050` agrega `mp_account_name` y `mp_account_email`:
 
 | Campo | Valor con OAuth |
 |---|---|
@@ -63,6 +63,7 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 | `refresh_token_encrypted` | `refresh_token` encriptado |
 | `public_key` | `public_key` de la empresa |
 | `mp_user_id` | `user_id` de MP |
+| `mp_account_name`, `mp_account_email` | Titular y correo de la cuenta (`GET /users/me`) |
 | `token_expires_at` | ahora + `expires_in` segundos |
 | `environment` | `MP_ENV=sandbox` → `SANDBOX`, si no `PRODUCTION` |
 | `is_active` | `false` = hay que reconectar |
@@ -75,7 +76,7 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 |---|---|
 | `POST /:sucursalPublicId/mercadopago-oauth/authorization` | **Nuevo.** Devuelve `{ authorizationUrl }` |
 | `POST /mercadopago-oauth/connection` | **Nuevo.** Recibe `{ code, state }`, guarda y devuelve `{ tenantId, sucursalPublicId }` |
-| `GET /:sucursalPublicId/mercadopago-credential` | **Cambia.** `{ connected, needsReconnect, environment }` |
+| `GET /:sucursalPublicId/mercadopago-credential` | **Cambia.** `{ connected, needsReconnect, environment, account }` |
 | `DELETE /:sucursalPublicId/mercadopago-credential` | Igual |
 | `POST /:sucursalPublicId/mercadopago-credential` | **Se elimina** (registro manual de tokens) |
 
@@ -108,9 +109,15 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 2. Validar otra vez sucursal, alcance y país.
 3. Canjear `code` (dura 10 minutos y sirve una sola vez). Con `MP_ENV=sandbox`, agregar `test_token: 'true'` (texto); en producción no enviar ese campo.
 4. Rechazar si la respuesta no trae `access_token`, `refresh_token`, `public_key`, `user_id` o `expires_in`.
-5. Guardar en una transacción: crear o reemplazar la credencial de la sucursal.
-6. Copiar los tokens nuevos a las demás sucursales con el mismo `mp_user_id` y `environment`.
+5. Consultar la cuenta en `GET /users/me` y rechazarla si no es de Perú o no se puede verificar.
+6. Guardar en una transacción: crear o reemplazar la credencial de la sucursal.
+7. Copiar los tokens nuevos a las demás sucursales con el mismo `mp_user_id` y `environment`.
    La documentación no aclara si una nueva autorización invalida los tokens anteriores; así quedan siempre iguales.
+
+**Cuenta conectada**
+- El panel muestra titular, correo parcialmente oculto, ID de cuenta, quién la conectó y cuándo.
+- Al conectar o desconectar se avisa por correo al dueño (`MERCADO_PAGO_CONNECTED`, `MERCADO_PAGO_DISCONNECTED`).
+- Las cuentas conectadas antes de la migración `050` muestran el titular al volver a conectarse.
 
 **Lectura del token para cobrar:** pendiente, va con el plan de cobro (sección 9)
 - Devuelve el token solo si hay credencial activa y no vencida.
@@ -120,9 +127,9 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 
 | Caso | Error |
 |---|---|
-| `state` inválido o vencido, `code` rechazado (`invalid_grant`) | `BadRequestError` (400) |
+| `state` inválido o vencido, `code` rechazado (`invalid_grant`), cuenta de otro país | `BadRequestError` (400) |
 | `state` de otro usuario | `ForbiddenError` (403) |
-| MP no responde, devuelve 5xx o rechaza el Client ID/Secret | `ServiceUnavailableError` (503) |
+| MP no responde, devuelve 5xx, rechaza el Client ID/Secret o no permite verificar la cuenta | `ServiceUnavailableError` (503) |
 
 Nunca responder 401 por un fallo de MP: `apiService` del panel cierra la sesión del usuario ante cualquier 401.
 Nunca registrar en logs `code`, `state`, tokens ni el Client Secret.
@@ -132,7 +139,7 @@ Nunca registrar en logs `code`, `state`, tokens ni el Client Secret.
 El access token dura 180 días. Cada renovación devuelve también un `refresh_token` nuevo, que hay que guardar:
 el anterior **sirve una sola vez**.
 
-- Job diario (4:00, Lima) y al arrancar: toma las credenciales `PRODUCTION` activas con `refresh_token` que vencen en menos de 30 días.
+- Job diario (4:00, Lima) y al arrancar: toma las credenciales `PRODUCTION` activas con `refresh_token` que vencen en menos de 15 días.
 - Agrupa por `mp_user_id`: una sola renovación por cuenta, aplicada a todas sus sucursales.
 - Bloquea las filas durante la renovación, para que dos instancias no renueven a la vez.
 - `invalid_grant` o `unauthorized_client`: `is_active = false` y aviso por correo al dueño (evento nuevo `MERCADO_PAGO_RECONNECT`).
@@ -208,6 +215,8 @@ Este plan deja la cuenta **conectada**, pero todavía no cobra. El portal ya tie
 | ¿Yape funciona con credenciales obtenidas por OAuth? | Prueba en sandbox, antes del plan de cobro |
 | ¿Se pueden renovar los tokens de prueba (`test_token`)? | Sin confirmar; el job solo renueva cuentas `PRODUCTION` |
 | Aviso cuando el dueño retira la autorización en MP (evento `mp-connect`) | Revisar su formato; mientras tanto se detecta al renovar o cobrar |
+
+- `GET /users/me` no figura en la documentación de MP; falta confirmarlo con un token `TEST-` obtenido por OAuth.
 
 ## 11. Referencias
 

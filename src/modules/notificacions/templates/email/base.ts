@@ -3,6 +3,13 @@ export interface EmailBaseOptions {
     content: string;
 }
 
+// Escapa texto de terceros antes de insertarlo en el HTML.
+export const escapeHtml = (text: string): string => text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
 // Bloque "¿Tienes alguna duda?" con botón a la página de soporte del panel.
 export const supportContact = (supportUrl: string): string => `
         <div style="text-align:center;margin-top:28px;padding-top:20px;border-top:1px solid #e5e7eb;">

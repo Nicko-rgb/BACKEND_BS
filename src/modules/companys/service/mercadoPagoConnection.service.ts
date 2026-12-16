@@ -1,23 +1,27 @@
 import sequelize from '../../../config/db';
 import logger from '../../../config/logger';
-import { MpOAuthError, exchangeOAuthCode, getOAuthAuthorizationUrl, isSandbox, refreshOAuthToken } from '../../../config/mercadopago';
-import type { MpOAuthTokens } from '../../../config/mercadopago';
+import {
+    MpOAuthError, exchangeOAuthCode, getOAuthAccount, getOAuthAuthorizationUrl, isSandbox, refreshOAuthToken,
+} from '../../../config/mercadopago';
+import type { MpAccount, MpOAuthTokens } from '../../../config/mercadopago';
 import { decrypt, encrypt } from '../../../shared/utils/encryption';
 import { toErrorMessage } from '../../../shared/errors/errorUtils';
 import { BadRequestError, ForbiddenError, NotFoundError, ServiceUnavailableError } from '../../../shared/errors/CustomErrors';
 import * as CompanyRepository from '../repository/company.repository';
 import * as MercadoPagoCredentialRepository from '../repository/mercadoPagoCredential.repository';
+import * as UserRepository from '../../users/repository/user.repository';
 import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { resolveSucursalForUser } from './entityResolver.service';
+import { maskEmail } from '../utils/maskEmail';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { ConnectMercadoPagoInput, MercadoPagoOAuthState } from '../interfaces/paymentConfig.interface';
-import type { MercadoPagoCredential } from '../database/models';
+import type { Company, MercadoPagoCredential } from '../database/models';
 
 const MERCADO_PAGO_COUNTRY_ISO = 'PE';
 const STATE_PURPOSE = 'mercadopago_oauth';
 const STATE_TTL_MS = 60 * 60 * 1000;
-const RENEWAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const RENEWAL_WINDOW_MS = 15 * 24 * 60 * 60 * 1000;
 // Códigos de MercadoPago que indican que la cuenta ya no autoriza a la aplicación.
 const REVOKED_CODES = ['invalid_grant', 'unauthorized_client'];
 
@@ -71,6 +75,26 @@ const exchangeCode = async (code: string): Promise<MpOAuthTokens> => {
     }
 };
 
+// Titular de la cuenta autorizada; rechaza las cuentas de otro país.
+const resolveAccount = async (accessToken: string): Promise<MpAccount> => {
+    let account: MpAccount;
+    try {
+        account = await getOAuthAccount(accessToken);
+    } catch (error: unknown) {
+        logger.error(`[MercadoPagoConnection] No se pudo consultar la cuenta: ${toErrorMessage(error)}`);
+        throw new ServiceUnavailableError('No pudimos verificar la cuenta de Mercado Pago. Vuelve a conectarla en unos minutos.');
+    }
+    if (account.country_id !== MERCADO_PAGO_COUNTRY_ISO) {
+        throw new BadRequestError('Solo se aceptan cuentas de Mercado Pago de Perú. Conecta una cuenta peruana.');
+    }
+    return account;
+};
+
+const toAccountFields = ({ first_name, last_name, nickname, email }: MpAccount) => ({
+    mp_account_name: [first_name, last_name].filter(Boolean).join(' ') || nickname || null,
+    mp_account_email: email || null,
+});
+
 const toTokenFields = (tokens: MpOAuthTokens) => ({
     access_token_encrypted: encrypt(tokens.access_token),
     refresh_token_encrypted: encrypt(tokens.refresh_token),
@@ -78,6 +102,45 @@ const toTokenFields = (tokens: MpOAuthTokens) => ({
     token_expires_at: new Date(Date.now() + tokens.expires_in * 1000),
     is_active: true,
 });
+
+// Dueño del grupo con los datos comunes a los avisos de Mercado Pago.
+const findOwnerNotice = async (tenantId: string) => {
+    const company = await CompanyRepository.findOwnerByTenantId(tenantId);
+    if (!company?.owner) return null;
+    return {
+        ownerId: Number(company.owner.user_id),
+        ownerEmail: company.owner.email ?? '',
+        ownerName: `${company.owner.first_name} ${company.owner.last_name}`,
+        companyId: Number(company.company_id),
+        companyName: company.name,
+        tenantId,
+    };
+};
+
+// Avisa al dueño que una sucursal conectó o desconectó su cuenta. Nunca lanza.
+const notifyAccountChange = async (
+    event: typeof NotificationEvents.MERCADO_PAGO_CONNECTED | typeof NotificationEvents.MERCADO_PAGO_DISCONNECTED,
+    sucursal: Company,
+    account: Pick<MercadoPagoCredential, 'mp_user_id' | 'mp_account_name' | 'mp_account_email'>,
+    user: AuthenticatedUser,
+): Promise<void> => {
+    try {
+        const [notice, author] = await Promise.all([findOwnerNotice(sucursal.tenant_id), UserRepository.findById(user.user_id)]);
+        if (!notice) return;
+        await notify(event, '[Mercado Pago Account]', {
+            ...notice,
+            companyName: sucursal.parentCompany?.name ?? notice.companyName,
+            branchName: sucursal.name,
+            accountName: account.mp_account_name ?? `Cuenta ${account.mp_user_id}`,
+            accountEmail: maskEmail(account.mp_account_email),
+            changedBy: author ? `${author.first_name} ${author.last_name}` : 'Usuario no disponible',
+            changedAt: new Date(),
+            createdBy: user.user_id,
+        });
+    } catch (error: unknown) {
+        logger.error(`[MercadoPagoConnection] No se pudo avisar al dueño: ${toErrorMessage(error)}`);
+    }
+};
 
 // URL de Mercado Pago donde la empresa autoriza el cobro para una sucursal.
 export const getAuthorizationUrl = async (sucursalPublicId: string, user: AuthenticatedUser): Promise<string> => {
@@ -96,12 +159,12 @@ export const connect = async ({ code, state }: ConnectMercadoPagoInput, user: Au
     const tokens = await exchangeCode(code);
     const mpUserId = String(tokens.user_id);
     const environment = isSandbox ? 'SANDBOX' : 'PRODUCTION';
-    const tokenFields = toTokenFields(tokens);
+    const accountFields = { ...toTokenFields(tokens), ...toAccountFields(await resolveAccount(tokens.access_token)) };
 
     await sequelize.transaction(async (transaction) => {
-        await MercadoPagoCredentialRepository.updateByMpUserId(mpUserId, environment, tokenFields, transaction);
+        await MercadoPagoCredentialRepository.updateByMpUserId(mpUserId, environment, accountFields, transaction);
 
-        const fields = { ...tokenFields, mp_user_id: mpUserId, environment, connected_at: new Date() } as const;
+        const fields = { ...accountFields, mp_user_id: mpUserId, environment, connected_at: new Date() } as const;
         const existing = await MercadoPagoCredentialRepository.findBySucursalId(sucursal.company_id, transaction);
         if (existing) {
             await MercadoPagoCredentialRepository.update(existing, { ...fields, user_update: user.user_id }, transaction);
@@ -116,13 +179,14 @@ export const connect = async ({ code, state }: ConnectMercadoPagoInput, user: Au
         }, transaction);
     });
 
+    void notifyAccountChange(NotificationEvents.MERCADO_PAGO_CONNECTED, sucursal, { ...accountFields, mp_user_id: mpUserId }, user);
     return sucursal;
 };
 
 // Credencial de la sucursal y si todavía sirve para cobrar.
 export const getStatus = async (sucursalPublicId: string, user: AuthenticatedUser) => {
     const sucursal = await resolveMercadoPagoSucursal(sucursalPublicId, user);
-    const credential = await MercadoPagoCredentialRepository.findBySucursalId(sucursal.company_id);
+    const credential = await MercadoPagoCredentialRepository.findBySucursalIdWithUsers(sucursal.company_id);
     const isExpired = Boolean(credential?.token_expires_at && credential.token_expires_at <= new Date());
 
     return { credential, connected: Boolean(credential?.is_active) && !isExpired };
@@ -135,6 +199,7 @@ export const disconnect = async (sucursalPublicId: string, user: AuthenticatedUs
     if (!credential) throw new NotFoundError('La sucursal no tiene una cuenta de Mercado Pago conectada');
 
     await MercadoPagoCredentialRepository.remove(credential);
+    void notifyAccountChange(NotificationEvents.MERCADO_PAGO_DISCONNECTED, sucursal, credential, user);
 };
 
 // Avisa a cada dueño qué sucursales debe volver a conectar.
@@ -142,18 +207,12 @@ const notifyReconnect = async (credentials: MercadoPagoCredential[]): Promise<vo
     const sucursales = await CompanyRepository.findByIds(credentials.map((credential) => Number(credential.sucursal_id)));
 
     for (const tenantId of new Set(sucursales.map((sucursal) => sucursal.tenant_id))) {
-        const company = await CompanyRepository.findOwnerByTenantId(tenantId);
-        const owner = company?.owner;
-        if (!company || !owner) continue;
+        const notice = await findOwnerNotice(tenantId);
+        if (!notice) continue;
         await notify(NotificationEvents.MERCADO_PAGO_RECONNECT, '[Mercado Pago Reconnect]', {
-            ownerId: Number(owner.user_id),
-            ownerEmail: owner.email ?? '',
-            ownerName: `${owner.first_name} ${owner.last_name}`,
-            companyId: company.company_id,
-            companyName: company.name,
+            ...notice,
             branchNames: sucursales.filter((sucursal) => sucursal.tenant_id === tenantId).map((sucursal) => sucursal.name),
-            tenantId,
-            createdBy: owner.user_id,
+            createdBy: notice.ownerId,
         });
     }
 };

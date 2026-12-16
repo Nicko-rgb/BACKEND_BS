@@ -13,6 +13,7 @@ import { subscriptionPaymentRecoveredTemplate } from '../templates/email/subscri
 import { subscriptionPaymentReversedTemplate } from '../templates/email/subscriptionPaymentReversed';
 import { subscriptionPaymentLinkTemplate } from '../templates/email/subscriptionPaymentLink';
 import { mercadoPagoReconnectTemplate } from '../templates/email/mercadoPagoReconnect';
+import { mercadoPagoAccountTemplate } from '../templates/email/mercadoPagoAccount';
 import { NotificationEvents } from '../constants/notificationEvents';
 import type { NotificationEvent, NotificationPayloads } from '../constants/notificationEvents';
 import type { Notification } from '../database/models';
@@ -193,6 +194,28 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         to: (p) => p.ownerEmail,
         subject: (p) => `Vuelve a conectar Mercado Pago en ${p.companyName}`,
         html: (p) => mercadoPagoReconnectTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.MERCADO_PAGO_CONNECTED]: {
+        channel: 'EMAIL',
+        notificationType: 'MERCADO_PAGO_CONNECTED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Mercado Pago conectado en ${p.branchName}`,
+        html: (p) => mercadoPagoAccountTemplate({ ...p, isConnected: true, adminPanelUrl: adminPanelUrl() }),
+        actionUrl: () => adminPanelUrl(),
+        actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.MERCADO_PAGO_DISCONNECTED]: {
+        channel: 'EMAIL',
+        notificationType: 'MERCADO_PAGO_DISCONNECTED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Mercado Pago desconectado en ${p.branchName}`,
+        html: (p) => mercadoPagoAccountTemplate({ ...p, isConnected: false, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
