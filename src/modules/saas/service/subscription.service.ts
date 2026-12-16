@@ -17,7 +17,7 @@ import { syncSubscription } from './saasWebhook.service';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { PaginationQuery } from '../../../shared/types/pagination';
 import type { SaaSSubscription } from '../database/models';
-import type { PurchasePlanInput, UpdateCardInput } from '../interfaces/subscription.interface';
+import type { PurchasePlanInput, PaymentCardInput } from '../interfaces/subscription.interface';
 
 // Facturas de la suscripción del tenant, de la más reciente a la más antigua.
 export const listInvoices = async (tenantId: string, query: PaginationQuery, user: AuthenticatedUser) => {
@@ -130,7 +130,7 @@ export const reactivateSubscription = async (tenantId: string, user: Authenticat
  * Cambia la tarjeta de la suscripción activa del tenant (solo su dueño): los próximos cobros
  * se hacen con la tarjeta del token, sin cobrar nada ahora. Avisa al dueño por email.
  */
-export const updatePaymentCard = async (tenantId: string, data: UpdateCardInput, user: AuthenticatedUser) => {
+export const updatePaymentCard = async (tenantId: string, data: PaymentCardInput, user: AuthenticatedUser) => {
     const subscription = await findOwnedSubscription(tenantId, user);
 
     if (!['ACTIVE', 'PAST_DUE'].includes(subscription.status)) {
@@ -141,7 +141,7 @@ export const updatePaymentCard = async (tenantId: string, data: UpdateCardInput,
 
     const subscriptionId = Number(subscription.subscription_id);
     const preapproval = await callGateway('actualizar la tarjeta de', subscriptionId,
-        () => updatePreapprovalCard(preapprovalId, data.cardToken),
+        () => updatePreapprovalCard(preapprovalId, data.cardToken, data.deviceId),
         'MercadoPago rechazó la tarjeta. Revisa los datos o usa otra tarjeta.')();
 
     await SaaSSubscriptionRepository.update(subscription, {
@@ -226,7 +226,7 @@ const startPurchase = async (tenantId: string, data: PurchasePlanInput, user: Au
         billing_period: data.billingPeriod,
         payment_link_expires_at: null,
     });
-    const paymentUrl = await createPaymentLink(subscription, plan, data.billingPeriod, notice.ownerEmail);
+    const paymentUrl = await createPaymentLink(subscription, plan, notice.ownerEmail);
     await sendPaymentLink(subscription, { ...notice, planName: plan.name }, paymentUrl);
 };
 

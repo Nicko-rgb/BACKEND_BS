@@ -10,6 +10,12 @@ const client = new MercadoPagoConfig({
     options: { timeout: 10000 }
 });
 
+// PreApproval con config propia por petición: timeout y Device ID del pagador (X-Meli-Session-Id).
+const preApprovalRequest = ({ timeout = 10000, deviceId = null }: { timeout?: number; deviceId?: string | null }) => new PreApproval(new MercadoPagoConfig({
+    accessToken: process.env.MP_ACCESS_TOKEN as string,
+    options: { timeout, ...(deviceId && { meliSessionId: deviceId }) },
+}));
+
 // Credenciales de prueba: el pagador debe ser un comprador de prueba (MP_TEST_PAYER_EMAIL).
 const isSandbox = process.env.MP_ENV === 'sandbox';
 
@@ -80,7 +86,9 @@ const pausePreapproval = async (preapprovalId: string) => new PreApproval(client
 const resumePreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'authorized' } });
 
 // Cambia la tarjeta de la suscripción: los próximos cobros se hacen con la del token.
-const updatePreapprovalCard = async (preapprovalId: string, cardToken: string) => new PreApproval(client).update({ id: preapprovalId, body: { card_token_id: cardToken } });
+const updatePreapprovalCard = async (preapprovalId: string, cardToken: string, deviceId: string | null) => (
+    preApprovalRequest({ deviceId }).update({ id: preapprovalId, body: { card_token_id: cardToken } })
+);
 
 // Cancela la suscripción en MercadoPago de forma definitiva (no se puede reanudar).
 const cancelPreapproval = async (preapprovalId: string) => new PreApproval(client).update({ id: preapprovalId, body: { status: 'cancelled' } });
@@ -147,7 +155,7 @@ const refreshOAuthToken = async (refreshToken: string) => requestOAuthToken({
 });
 
 export {
-    client, Payment, PreApproval, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
+    client, Payment, PreApproval, preApprovalRequest, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
     getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken,
 };

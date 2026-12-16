@@ -53,17 +53,11 @@ export const registerBookingSchema = Joi.object({
             'any.required': 'La contraseña es requerida',
         }),
 
-    phone: Joi.string().trim().pattern(/^\d{6,20}$/).required()
+    phone: Joi.string().trim().max(20).required()
         .messages({
             'string.empty': 'El teléfono es requerido',
-            'string.pattern.base': 'El teléfono debe tener entre 6 y 20 dígitos',
+            'string.max': 'El teléfono no puede superar 20 caracteres',
             'any.required': 'El teléfono es requerido',
-        }),
-
-    country_id: Joi.number().integer().positive().required()
-        .messages({
-            'number.base': 'El país es requerido',
-            'any.required': 'El país es requerido',
         }),
 });
 
@@ -73,7 +67,4 @@ export const socialLoginSchema = Joi.object({
             'string.empty': 'La credencial de la red social es requerida',
             'any.required': 'La credencial de la red social es requerida',
         }),
-
-    country_id: Joi.number().integer().positive()
-        .messages({ 'number.base': 'country_id debe ser un número' }),
 });

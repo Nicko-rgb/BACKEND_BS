@@ -221,7 +221,7 @@ El scope se valida siempre contra `space.sucursal_id` — el espacio no se puede
 
 ### 6.4. Notificaciones
 
-`notificacions/` emite eventos (`COMPANY_REGISTERED`, `PASSWORD_CHANGED`…) por **email** (Nodemailer/Resend) y **WhatsApp**, con plantillas en `templates/`.
+`notificacions/` emite eventos (`COMPANY_WELCOME`, `PASSWORD_CHANGED`…) por **email** (Nodemailer/Resend) y **WhatsApp**, con plantillas en `templates/`.
 
 ---
 

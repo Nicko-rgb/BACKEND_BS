@@ -1,7 +1,7 @@
 import Joi from 'joi';
 
-// Datos que devuelve el Brick de MercadoPago al tokenizar la tarjeta nueva (nunca el número).
-export const updateCardSchema = Joi.object({
+// Datos que devuelve el Brick de MercadoPago al tokenizar la tarjeta (nunca el número).
+export const paymentCardSchema = Joi.object({
     cardToken: Joi.string().trim().max(100).required()
         .messages({ 'any.required': 'El token de la tarjeta es requerido', 'string.empty': 'El token de la tarjeta es requerido' }),
     paymentMethodId: Joi.string().trim().max(30).required()
@@ -10,7 +10,11 @@ export const updateCardSchema = Joi.object({
         .messages({ 'any.only': 'El tipo de tarjeta no es válido' }),
     lastFour: Joi.string().pattern(/^\d{4}$/).required()
         .messages({ 'any.required': 'Los últimos 4 dígitos son requeridos', 'string.pattern.base': 'Los últimos 4 dígitos no son válidos' }),
+    // Device ID del navegador (security.js de MercadoPago) para el antifraude.
+    deviceId: Joi.string().trim().max(255).allow('', null).empty('').default(null),
 });
+
+export const updateCardSchema = paymentCardSchema;
 
 export const purchasePlanSchema = Joi.object({
     planPublicId: Joi.string().guid().required().messages({

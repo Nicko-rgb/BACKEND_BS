@@ -5,10 +5,9 @@ import type { MpAuthorizedPayment } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import * as SaaSInvoiceRepository from '../repository/saasInvoice.repository';
 import * as CompanyRepository from '../../companys/repository/company.repository';
-import { notify } from '../../notificacions/service/notification.service';
 import { NotificationEvents } from '../../notificacions/constants/notificationEvents';
 import { NotFoundError, UnauthorizedError } from '../../../shared/errors/CustomErrors';
-import { closeOnGateway, markCanceled, notifyPaymentReversed, notifySubscriptionNotice } from './subscriptionLifecycle.service';
+import { closeOnGateway, markCanceled, notifyCompanyActivated, notifyPaymentReversed, notifySubscriptionNotice } from './subscriptionLifecycle.service';
 import { SAAS_CURRENCY } from './saasCheckout.service';
 import logger from '../../../config/logger';
 import { readErrorProp } from '../../../shared/errors/errorUtils';
@@ -49,18 +48,7 @@ const activatePrimaryCompany = async (companyId: number, transaction: Transactio
 };
 
 const notifyActivation = async (company: Company, planName: string) => {
-    const owner = company.owner;
-    if (!owner) return;
-    await notify(NotificationEvents.COMPANY_REGISTERED, '[MP Webhook Activation]', {
-        ownerId: owner.user_id,
-        ownerEmail: owner.email ?? '',
-        ownerName: `${owner.first_name} ${owner.last_name}`,
-        companyId: company.company_id,
-        companyName: company.name,
-        planName,
-        tenantId: company.tenant_id,
-        createdBy: company.user_create,
-    });
+    if (company.owner) await notifyCompanyActivated({ company, owner: company.owner, planName, createdBy: company.user_create });
 };
 
 /**
