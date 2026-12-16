@@ -1,28 +1,28 @@
 import type { Request, Response } from 'express';
 import * as PaymentConfigService from '../service/paymentConfig.service';
-import { toMercadoPagoCredentialDto, toManualPaymentAccountDto } from '../dto/paymentConfig.dto';
+import * as MercadoPagoConnectionService from '../service/mercadoPagoConnection.service';
+import { toMercadoPagoStatusDto, toManualPaymentAccountDto } from '../dto/paymentConfig.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 
-// Registro de la credencial de Mercado Pago de una sucursal.
-export const registerMercadoPagoCredential = async (req: Request, res: Response) => {
-    const sucursalPublicId = String(req.params.sucursalPublicId);
-    const data = req.validatedData;
-    const user = req.user;
-    const { credential } = await PaymentConfigService.registerMercadoPagoCredential(sucursalPublicId, data, user!);
-    return ApiResponse.ok(res, toMercadoPagoCredentialDto(credential), 'Mercado Pago conectado');
+// URL de Mercado Pago para autorizar la conexión de una sucursal.
+export const getMercadoPagoAuthorizationUrl = async (req: Request, res: Response) => {
+    const authorizationUrl = await MercadoPagoConnectionService.getAuthorizationUrl(String(req.params.sucursalPublicId), req.user!);
+    return ApiResponse.ok(res, { authorizationUrl }, 'Continúa en Mercado Pago');
 };
 
-// Solo estado: ¿la sucursal tiene Mercado Pago conectado?
+// Conecta la cuenta autorizada a la sucursal que inició la solicitud.
+export const connectMercadoPago = async (req: Request, res: Response) => {
+    const sucursal = await MercadoPagoConnectionService.connect(req.validatedData, req.user!);
+    return ApiResponse.ok(res, { tenantId: sucursal.tenant_id, sucursalPublicId: sucursal.public_id }, 'Mercado Pago conectado');
+};
+
 export const getMercadoPagoStatus = async (req: Request, res: Response) => {
-    const sucursalPublicId = String(req.params.sucursalPublicId);
-    const { connected } = await PaymentConfigService.getMercadoPagoStatus(sucursalPublicId, req.user!);
-    return ApiResponse.ok(res, { connected }, 'Estado de Mercado Pago obtenido');
+    const { credential, connected } = await MercadoPagoConnectionService.getStatus(String(req.params.sucursalPublicId), req.user!);
+    return ApiResponse.ok(res, toMercadoPagoStatusDto(credential, connected), 'Estado de Mercado Pago obtenido');
 };
 
-// Desconecta la cuenta: borra la credencial de la sucursal.
-export const disconnectMercadoPagoCredential = async (req: Request, res: Response) => {
-    const sucursalPublicId = String(req.params.sucursalPublicId);
-    await PaymentConfigService.disconnectMercadoPagoCredential(sucursalPublicId, req.user!);
+export const disconnectMercadoPago = async (req: Request, res: Response) => {
+    await MercadoPagoConnectionService.disconnect(String(req.params.sucursalPublicId), req.user!);
     return ApiResponse.ok(res, null, 'Mercado Pago desconectado');
 };
 

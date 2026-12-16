@@ -109,7 +109,7 @@ PostgreSQL, tablas con prefijo `dsg_bss_`.
 | `dsg_bss_saas_plans` | Planes disponibles |
 | `dsg_bss_saas_subscriptions` | Suscripción de la empresa |
 | `dsg_bss_saas_subscription_company` | Vínculo empresa ↔ suscripción |
-| `dsg_bss_mercadopago_credential` | Credenciales de MercadoPago por empresa |
+| `dsg_bss_mercadopago_credential` | Cuenta de MercadoPago conectada por OAuth a cada sucursal (ver `MP_OAuth.md`) |
 | `dsg_bss_country` / `dsg_bss_ubigeo` | Catálogos geográficos |
 | `dsg_bss_sport_type` / `dsg_bss_sport_category` / `dsg_bss_surface_type` / `dsg_bss_payment_types` | Catálogos de dominio |
 

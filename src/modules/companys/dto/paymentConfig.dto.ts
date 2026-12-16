@@ -1,17 +1,11 @@
 import { toMediaDto } from '../../system/dto/media.dto';
 import type { MercadoPagoCredential } from '../database/models';
 
-/**
- * Credencial de Mercado Pago para el frontend.
- *
- * Nunca expone `access_token_encrypted`, `refresh_token_encrypted` ni
- * `tenant_id`/`sucursal_id`. Alcanza con saber el ambiente y cuándo se conectó.
- */
-export const toMercadoPagoCredentialDto = (credential: MercadoPagoCredential) => ({
-    environment: credential.environment,
-    publicKey: credential.public_key,
-    isActive: credential.is_active,
-    connectedAt: credential.connected_at,
+// Estado de la conexión de Mercado Pago — nunca expone los tokens.
+export const toMercadoPagoStatusDto = (credential: MercadoPagoCredential | null, connected: boolean) => ({
+    connected,
+    needsReconnect: Boolean(credential) && !connected,
+    environment: credential?.environment ?? null,
 });
 
 export const toManualPaymentAccountDto = (account: import('../database/models').PaymentAccount) => ({
