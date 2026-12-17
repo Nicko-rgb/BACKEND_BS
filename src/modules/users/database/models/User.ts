@@ -10,7 +10,7 @@
  * (dsg_bss_user_permissions). No hay columna `role` de texto: el rol se lee
  * siempre vía el join a `roleRef` (dsg_bss_role).
  */
-import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
+import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute, fn, col } from 'sequelize';
 import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { UserFavorite } from './UserFavorite';
@@ -93,8 +93,7 @@ User.init({
     email: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        unique: true,
-        comment: 'Correo electrónico del usuario'
+        comment: 'Correo electrónico del usuario — único entre los no eliminados'
     },
     password: {
         type: DataTypes.STRING(255),
@@ -245,6 +244,12 @@ User.init({
             unique: true,
             name: 'unique_user_public_id',
             fields: ['public_id']
+        },
+        {
+            unique: true,
+            name: 'unique_user_email_active',
+            fields: [fn('lower', col('email'))],
+            where: { deleted_at: null }
         }
     ]
 });

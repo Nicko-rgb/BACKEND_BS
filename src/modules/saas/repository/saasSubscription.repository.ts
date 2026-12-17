@@ -120,6 +120,11 @@ export const linkToCompany = async (subscriptionId: number, companyId: number, i
     return SaaSSubscriptionCompany.create({ subscription_id: subscriptionId, company_id: companyId, is_primary: isPrimary }, { transaction });
 };
 
+// Saca a una empresa de la suscripción de su grupo.
+export const unlinkCompany = async (companyId: number, transaction: Transaction) => {
+    await SaaSSubscriptionCompany.destroy({ where: { company_id: companyId }, transaction });
+};
+
 export const lockById = async (subscriptionId: number, transaction: Transaction) => {
     return SaaSSubscription.findByPk(subscriptionId, { transaction, lock: transaction.LOCK.UPDATE });
 };

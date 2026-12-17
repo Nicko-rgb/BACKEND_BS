@@ -49,6 +49,15 @@ export const removeEntities = async (userId: number, entityIds: number[], transa
     ]);
 };
 
+// Quita las asignaciones de todos los usuarios sobre estas entidades.
+export const removeByEntityIds = async (entityIds: number[], transaction: Transaction) => {
+    if (entityIds.length === 0) return;
+    await Promise.all([
+        UserCompany.destroy({ where: { company_id: { [Op.in]: entityIds } }, transaction }),
+        UserSucursal.destroy({ where: { sucursal_id: { [Op.in]: entityIds } }, transaction }),
+    ]);
+};
+
 // Quita todas las asignaciones de un usuario.
 export const removeAllByUserId = async (userId: number, transaction: Transaction) => {
     await Promise.all([

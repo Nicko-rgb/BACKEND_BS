@@ -10,7 +10,7 @@ import * as UserRepository from '../../users/repository/user.repository';
 import * as RoleRepository from '../../system/repository/role.repository';
 import { assertEmailAvailable } from '../../users/service/user.service';
 import { resolveAuthorization } from './authorizationResolver.service';
-import { UnauthorizedError, ForbiddenError, BadRequestError, ConflictError } from '../../../shared/errors/CustomErrors';
+import { UnauthorizedError, ForbiddenError, BadRequestError } from '../../../shared/errors/CustomErrors';
 import { CLIENT_ROLE_KEY } from '../../../shared/utils/roleHierarchy';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { User } from '../../users/database/models';
@@ -147,7 +147,6 @@ const findOrCreateSocialClient = async (profile: SocialProfile) => {
     if (linked) return linked;
 
     const existing = profile.email ? await UserRepository.findByEmail(profile.email) : null;
-    if (existing?.deleted_at) throw new ConflictError('Este correo pertenece a una cuenta eliminada.');
 
     if (existing) {
         const user = (await UserRepository.findByEmailForLogin(existing.email!))!;

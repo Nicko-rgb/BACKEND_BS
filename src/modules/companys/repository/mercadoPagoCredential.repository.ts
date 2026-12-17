@@ -71,3 +71,8 @@ export const updateByMpUserId = async (
 export const remove = async (credential: MercadoPagoCredential, transaction?: Transaction) => {
     return credential.destroy({ transaction });
 };
+
+export const removeBySucursalIds = async (sucursalIds: number[], transaction: Transaction) => {
+    if (sucursalIds.length === 0) return;
+    await MercadoPagoCredential.destroy({ where: { sucursal_id: { [Op.in]: sucursalIds } }, transaction });
+};

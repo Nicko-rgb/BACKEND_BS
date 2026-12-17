@@ -51,6 +51,7 @@ const PERMISSIONS: PermissionSeed[] = [
     { key: 'company.view', label: 'Ver empresas', description: 'Ver el listado y detalle de empresas', module: 'companys', group_name: 'company', app_access: 'admin' },
     { key: 'company.create', label: 'Crear empresa', description: 'Registrar una empresa nueva en el sistema', module: 'companys', group_name: 'company', app_access: 'admin' },
     { key: 'company.edit', label: 'Editar empresa', description: 'Editar los datos de una empresa', module: 'companys', group_name: 'company', app_access: 'admin' },
+    { key: 'company.delete', label: 'Eliminar empresa', description: 'Eliminar la empresa con borrado lógico; la principal elimina todo su grupo', module: 'companys', group_name: 'company', app_access: 'admin' },
 
     // ── sucursal (companys) ───────────────────────────────────────────────────
     { key: 'sucursal.view', label: 'Ver sucursales', description: 'Ver el listado y detalle de sucursales', module: 'companys', group_name: 'sucursal', app_access: 'admin' },
@@ -70,7 +71,7 @@ const PERMISSIONS: PermissionSeed[] = [
     { key: 'user.view', label: 'Ver usuarios', description: 'Ver la lista y el detalle de los usuarios de su alcance', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.create', label: 'Crear usuarios', description: 'Registrar usuarios dentro de su alcance', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.edit', label: 'Editar usuarios', description: 'Editar datos, asignaciones y estado de los usuarios de su alcance', module: 'users', group_name: 'user', app_access: 'admin' },
-    { key: 'user.delete', label: 'Eliminar usuarios', description: 'Eliminar administradores y empleados de su alcance (borrado lógico)', module: 'users', group_name: 'user', app_access: 'admin' },
+    { key: 'user.delete', label: 'Eliminar usuarios', description: 'Eliminar usuarios de su alcance, salvo dueños y clientes (borrado lógico)', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.employee_manage', label: 'Gestionar empleados', description: 'Alta, edición y baja de empleados', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.administrator_manage', label: 'Gestionar administradores', description: 'Alta, edición y baja de administradores', module: 'users', group_name: 'user', app_access: 'admin' },
     { key: 'user.client_manage', label: 'Gestionar clientes', description: 'Alta y edición de clientes (ej. registrar un cliente para una reserva)', module: 'users', group_name: 'user', app_access: 'admin' },

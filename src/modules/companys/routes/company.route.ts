@@ -1,8 +1,10 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { listCompaniesQuerySchema, registerCompanySchema, updateCompanySchema } from '../dto/company.schema';
-import { list, registerCompany, getByPublicId, updateByPublicId, getTenantTree } from '../controllers/company.controller';
+import { deleteCompanySchema, listCompaniesQuerySchema, registerCompanySchema, updateCompanySchema } from '../dto/company.schema';
+import {
+    list, registerCompany, getByPublicId, updateByPublicId, getTenantTree, getDeletionPreview, deleteCompany,
+} from '../controllers/company.controller';
 
 const router = createRouter();
 
@@ -52,6 +54,30 @@ router.put('/:publicId',
     validatePublicId('publicId'),
     validateDTO(updateCompanySchema),
     updateByPublicId
+);
+
+/**
+ * @route GET /api/v2/companys/:publicId/deletion-preview
+ * @desc  Lo que arrastra eliminar la empresa: grupo, sucursales, usuarios, plan y reservas activas.
+ * @access company.delete — system o el dueño del tenant (chequeo en el service)
+ */
+router.get('/:publicId/deletion-preview',
+    resolveAuthorization('company.delete'),
+    validatePublicId('publicId'),
+    getDeletionPreview
+);
+
+/**
+ * @route DELETE /api/v2/companys/:publicId
+ * @desc  Borrado lógico: la principal elimina el tenant completo y cancela su suscripción;
+ *        una hermana, solo ella y sus sucursales. Confirma con el nombre de la empresa.
+ * @access company.delete — system o el dueño del tenant (chequeo en el service)
+ */
+router.delete('/:publicId',
+    resolveAuthorization('company.delete'),
+    validatePublicId('publicId'),
+    validateDTO(deleteCompanySchema),
+    deleteCompany
 );
 
 /**

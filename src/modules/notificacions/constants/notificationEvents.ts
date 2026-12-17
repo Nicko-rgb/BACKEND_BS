@@ -4,6 +4,7 @@
 export const NotificationEvents = {
     COMPANY_WELCOME: 'COMPANY_WELCOME',
     COMPANY_ACTIVATED: 'COMPANY_ACTIVATED',
+    COMPANY_DELETED: 'COMPANY_DELETED',
     FORGOT_PASSWORD: 'FORGOT_PASSWORD',
     PASSWORD_CHANGED: 'PASSWORD_CHANGED',
     SUBSCRIPTION_CANCELED: 'SUBSCRIPTION_CANCELED',
@@ -32,6 +33,12 @@ export interface CompanyNoticePayload {
     planName: string;
     tenantId: string;
     createdBy: number;
+}
+
+// Aviso de empresa eliminada; isTenant cuando se eliminó el grupo completo.
+export interface CompanyDeletedPayload extends Omit<CompanyNoticePayload, 'planName'> {
+    planName: string | null;
+    isTenant: boolean;
 }
 
 // Bienvenida al dueño; paymentUrl solo cuando el pago queda pendiente por link.
@@ -118,6 +125,7 @@ export interface MercadoPagoAccountPayload {
 export interface NotificationPayloads {
     [NotificationEvents.COMPANY_WELCOME]: CompanyWelcomePayload;
     [NotificationEvents.COMPANY_ACTIVATED]: CompanyNoticePayload;
+    [NotificationEvents.COMPANY_DELETED]: CompanyDeletedPayload;
     [NotificationEvents.FORGOT_PASSWORD]: ForgotPasswordPayload;
     [NotificationEvents.PASSWORD_CHANGED]: PasswordChangedPayload;
     [NotificationEvents.SUBSCRIPTION_CANCELED]: SubscriptionNoticePayload;

@@ -67,3 +67,9 @@ export const applyChanges = async (userId: number, grant: string[], revoke: stri
 export const removeAllByUserId = async (userId: number, transaction: Transaction): Promise<void> => {
     await UserPermission.destroy({ where: { user_id: userId }, transaction });
 };
+
+// Quita todos los permisos de varios usuarios.
+export const removeAllByUserIds = async (userIds: number[], transaction: Transaction): Promise<void> => {
+    if (userIds.length === 0) return;
+    await UserPermission.destroy({ where: { user_id: { [Op.in]: userIds } }, transaction });
+};

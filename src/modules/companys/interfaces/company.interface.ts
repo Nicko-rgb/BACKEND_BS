@@ -80,4 +80,8 @@ export interface CompanyTree {
 }
 
 // Link de pago del alta: enviado al dueño, fallido (queda pendiente) o no aplica (empresa hermana).
+export interface DeleteCompanyInput {
+    confirmation: string;
+}
+
 export type PaymentLinkResult = 'SENT' | 'FAILED' | null;

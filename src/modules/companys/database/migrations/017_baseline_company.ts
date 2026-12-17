@@ -88,7 +88,8 @@ const migration: MigrationFile = {
                 onDelete: 'SET NULL'
             },
             created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
-            updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
+            updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+            deleted_at: { type: DataTypes.DATE, allowNull: true, comment: 'Borrado lógico — la fila se conserva para sus FK' }
         }, { transaction });
 
         await queryInterface.addIndex('dsg_bss_company', ['tenant_id'], { transaction, name: 'idx_company_tenant_id' });
@@ -97,6 +98,7 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_company', ['ubigeo_id'], { transaction, name: 'idx_company_ubigeo_id' });
         await queryInterface.addIndex('dsg_bss_company', ['parent_company_id'], { transaction, name: 'idx_company_parent_company_id' });
         await queryInterface.addIndex('dsg_bss_company', ['status', 'is_enabled'], { transaction, name: 'idx_company_status_enabled' });
+        await queryInterface.addIndex('dsg_bss_company', ['deleted_at'], { transaction, name: 'idx_company_deleted_at' });
         // Un único dueño por tenant.
         await sequelize.query(
             'CREATE UNIQUE INDEX unique_company_tenant_owner ON dsg_bss_company (tenant_id) WHERE owner_user_id IS NOT NULL',

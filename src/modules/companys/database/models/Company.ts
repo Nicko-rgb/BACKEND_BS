@@ -46,6 +46,7 @@ export class Company extends Model<InferAttributes<Company>, InferCreationAttrib
     declare user_update: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
+    declare deleted_at: CreationOptional<Date | null>;
 
     // Asociaciones (poblado por include, no columnas propias) ─────────────────
     declare owner?: NonAttribute<User>;
@@ -175,13 +176,20 @@ Company.init({
         comment: 'Usuario que actualizó el registro'
     },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
-    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    deleted_at: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        comment: 'Borrado lógico — la fila se conserva para sus FK'
+    }
 }, {
     sequelize,
     tableName: 'dsg_bss_company',
     timestamps: true,
+    paranoid: true,
     createdAt: 'created_at',
     updatedAt: 'updated_at',
+    deletedAt: 'deleted_at',
     underscored: true,
     comment: 'Tabla de compañías y sucursales deportivas',
     indexes: [
@@ -194,6 +202,7 @@ Company.init({
         { name: 'idx_company_ubigeo_id', fields: ['ubigeo_id'] },
         { name: 'idx_company_parent_company_id', fields: ['parent_company_id'] },
         { name: 'idx_company_status_enabled', fields: ['status', 'is_enabled'] },
+        { name: 'idx_company_deleted_at', fields: ['deleted_at'] },
         // Un solo dueño por tenant — garantizado por índice único parcial (índice parcial,
         // no el Service). El dueño se declara en la empresa primaria.
         { unique: true, name: 'unique_company_tenant_owner', fields: ['tenant_id'], where: { owner_user_id: { [Op.ne]: null } } }

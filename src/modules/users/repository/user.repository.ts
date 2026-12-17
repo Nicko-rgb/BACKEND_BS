@@ -18,9 +18,8 @@ export const findBySocialForLogin = async (provider: string, socialId: string) =
     return User.findOne({ where: { social_provider: provider, social_id: socialId }, include: [{ association: 'roleRef' }] });
 };
 
-// Busca por correo, incluidos los eliminados — un correo usado no se vuelve a registrar.
 export const findByEmail = async (email: string) => {
-    return User.findOne({ where: emailEquals(email), paranoid: false });
+    return User.findOne({ where: emailEquals(email) });
 };
 
 export const lockById = async (userId: number, transaction: Transaction) => {
@@ -63,4 +62,16 @@ export const findIdByPublicId = async (publicId: string) => {
 // Borrado lógico: completa deleted_at y conserva la fila para sus FK.
 export const softDelete = async (user: User, transaction: Transaction) => {
     await user.destroy({ transaction });
+};
+
+// Ids de los usuarios de un tenant: dueño, administradores y empleados.
+export const findIdsByTenantId = async (tenantId: string): Promise<number[]> => {
+    const users = await User.findAll({ where: { tenant_id: tenantId }, attributes: ['user_id'] });
+    return users.map((user) => Number(user.user_id));
+};
+
+// Borrado lógico de varios usuarios.
+export const softDeleteByIds = async (userIds: number[], transaction: Transaction) => {
+    if (userIds.length === 0) return;
+    await User.destroy({ where: { user_id: userIds }, transaction });
 };
