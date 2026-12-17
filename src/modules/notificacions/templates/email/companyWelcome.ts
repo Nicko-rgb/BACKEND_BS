@@ -17,16 +17,17 @@ const button = (href: string, text: string, solid: boolean) => `
         ${text}
     </a>`;
 
-// Bienvenida al dueño con acceso al panel; con paymentUrl pide completar el pago, sin él avisa que se está confirmando.
+// Bienvenida al dueño con acceso al panel; con paymentUrl pide completar el pago para activar la empresa.
 export const companyWelcomeTemplate = ({ ownerName, companyName, planName, adminPanelUrl, paymentUrl, expiresInDays, supportUrl }: CompanyWelcomeData): string => base({
-    title: '¡Bienvenido a Booking Sport!',
+    title: '¡Bienvenido a Booking Sport Plataforma!',
     content: `
         <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">¡Hola, ${ownerName}!</h2>
         <p style="margin:0 0 20px;font-size:15px;color:#1a202c;font-weight:600;">
-            Tu empresa <strong>${companyName}</strong> fue registrada con el plan <strong>${planName}</strong>.
+            Te damos la bienvenida a Booking Sport Plataforma. Tu empresa <strong>${companyName}</strong>
+            fue registrada con el plan <strong>${planName}</strong>.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-            Ya puedes ingresar al panel con tu correo y tu contraseña. En <strong>Facturación</strong>
+            Tu cuenta está lista: ingresa al panel con tu correo y tu contraseña. En <strong>Facturación</strong>
             verás el estado de tu suscripción.
         </p>
         ${paymentUrl ? `
@@ -40,11 +41,6 @@ export const companyWelcomeTemplate = ({ ownerName, companyName, planName, admin
         </p>
         <div style="text-align:center;margin:0 0 28px;">${button(adminPanelUrl, 'Ir al panel', false)}</div>
         ` : `
-        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px 20px;margin:0 0 20px;">
-            <p style="margin:0;font-size:13px;color:#166534;">
-                💳 Recibimos tu pago y lo estamos confirmando con MercadoPago. Tu empresa se activará en unos minutos.
-            </p>
-        </div>
         <div style="text-align:center;margin:28px 0;">${button(adminPanelUrl, 'Ir al panel', true)}</div>
         `}
         ${supportContact(supportUrl)}

@@ -1,7 +1,7 @@
 /**
  * Permisos que un usuario no-system puede repartir — mapeo manual. Filtra el catálogo del picker
  * (GET /users/permissions/assignable) y valida el PUT de permisos de un usuario.
- * Quedan fuera: módulo `system`, `plan.manage`, `user.permission_manage` y `user.delete` (solo por plantilla de rol).
+ * Quedan fuera: módulo `system`, `plan.manage`, `user.permission_manage`, `user.delete` y `company.delete` (solo por plantilla de rol).
  */
 
 export const SYSTEM_FULL_ACCESS = 'system.full_access';

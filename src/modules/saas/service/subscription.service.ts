@@ -76,6 +76,23 @@ const callGateway = <T>(action: string, subscriptionId: number, call: () => Prom
     }
 };
 
+// Preapproval de MercadoPago; null si ya no existe.
+const findPreapproval = (preapprovalId: string) => new PreApproval(mpClient).get({ id: preapprovalId }).catch((error: unknown) => {
+    if (Number(readErrorProp(error, 'status')) === 404) return null;
+    throw error;
+});
+
+// Cancela en MercadoPago el preapproval de la suscripción si sigue abierto; si MercadoPago falla, lanza.
+export const cancelOnGatewayOrThrow = async (subscription: SaaSSubscription) => {
+    const preapprovalId = subscription.gateway_subscription_id;
+    if (!preapprovalId) return;
+
+    const subscriptionId = Number(subscription.subscription_id);
+    const preapproval = await callGateway('consultar', subscriptionId, () => findPreapproval(preapprovalId))();
+    if (!preapproval || preapproval.status === 'cancelled') return;
+    await callGateway('cancelar', subscriptionId, () => cancelPreapproval(preapprovalId), 'MercadoPago no permitió cancelar la suscripción.')();
+};
+
 /**
  * Cancela la suscripción activa o con pago atrasado del tenant: pausa los cobros en MercadoPago
  * y sigue vigente hasta fin de período, cuando el job la cancela definitivamente.

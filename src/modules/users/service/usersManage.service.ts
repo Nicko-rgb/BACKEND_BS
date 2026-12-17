@@ -189,10 +189,10 @@ export const setStatus = async (publicId: string, isEnabled: boolean, actor: Aut
     return toManagedRow(Number(user.user_id), actor);
 };
 
-// Borrado lógico de un administrador o empleado: quita asignaciones (libera cupo) y permisos.
+// Borrado lógico de un usuario: quita asignaciones (libera cupo) y permisos.
 export const deleteUser = async (publicId: string, actor: AuthenticatedUser) => {
     const user = await findManageableUser(publicId, actor);
-    if (!canDelete(actor, user)) throw new ForbiddenError('Solo se pueden eliminar administradores y empleados, nunca tu propio usuario.');
+    if (!canDelete(actor, user)) throw new ForbiddenError('No puedes eliminar este usuario: el dueño se elimina con su empresa, el cliente solo se inhabilita y nunca tu propio usuario.');
 
     const userId = Number(user.user_id);
     await sequelize.transaction(async (transaction) => {

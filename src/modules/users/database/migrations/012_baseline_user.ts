@@ -29,7 +29,7 @@ const migration: MigrationFile = {
             public_id: { type: DataTypes.UUID, allowNull: false, unique: true, comment: 'Identificador público único por fila — lo único expuesto en URLs' },
             first_name: { type: DataTypes.STRING(100), allowNull: false },
             last_name: { type: DataTypes.STRING(100), allowNull: false },
-            email: { type: DataTypes.STRING(100), allowNull: true, unique: true, comment: 'Único también entre eliminados — un correo usado no se reutiliza' },
+            email: { type: DataTypes.STRING(100), allowNull: true, comment: 'Único entre los no eliminados (unique_user_email_active)' },
             password: { type: DataTypes.STRING(255), allowNull: true },
             password_changed_at: { type: DataTypes.DATE, allowNull: true },
             social_id: { type: DataTypes.STRING(255), allowNull: true },
@@ -94,6 +94,11 @@ const migration: MigrationFile = {
         await queryInterface.addIndex('dsg_bss_user', ['document_number'], { transaction, name: 'idx_user_document_number' });
         await queryInterface.addIndex('dsg_bss_user', ['tenant_id'], { transaction, name: 'idx_user_tenant' });
         await queryInterface.addIndex('dsg_bss_user', ['deleted_at'], { transaction, name: 'idx_user_deleted_at' });
+        // Correo único sin distinguir mayúsculas, solo entre usuarios no eliminados.
+        await sequelize.query(
+            'CREATE UNIQUE INDEX unique_user_email_active ON dsg_bss_user (lower(email)) WHERE deleted_at IS NULL',
+            { transaction }
+        );
     },
 
     async down(queryInterface, sequelize, transaction) {

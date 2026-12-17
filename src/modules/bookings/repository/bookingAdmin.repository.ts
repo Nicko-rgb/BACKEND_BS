@@ -75,3 +75,9 @@ export const listBySpace = (spaceId: number, query: ListSpaceBookingsQuery) => {
         ...toSequelizePagination(query),
     });
 };
+
+// Reservas pendientes o confirmadas desde una fecha en los espacios de estas sucursales.
+export const countActiveBySucursalIds = (sucursalIds: number[], fromDate: string) => Booking.count({
+    where: { status: { [Op.in]: ['PENDING', 'CONFIRMED'] }, booking_date: { [Op.gte]: fromDate } },
+    include: [{ association: 'space', attributes: [], where: { sucursal_id: { [Op.in]: sucursalIds } }, required: true }],
+});

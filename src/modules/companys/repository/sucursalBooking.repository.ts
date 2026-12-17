@@ -7,6 +7,7 @@ import type { SucursalBookingListQuery, SucursalBookingRow, SucursalRatingSummar
 
 const WHERE_PUBLISHED = `
     WHERE s.parent_company_id IS NOT NULL
+      AND s.deleted_at IS NULL
       AND s.status = 'ACTIVE'
       AND ${publishedSucursalSql('s.company_id')}
       AND (CAST(:search AS TEXT) IS NULL OR s.name ILIKE :search)`;

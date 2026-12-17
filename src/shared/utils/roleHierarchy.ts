@@ -46,8 +46,9 @@ export const canCreateRole = (actor: Actor, role: { key: string; scope_level: nu
     return canManageUser(actor, { roleKey: role.key, scopeLevel: role.scope_level, isSelf: false });
 };
 
-// Solo administradores y empleados se eliminan, nunca uno mismo.
+// Se elimina cualquier rol que se gestione salvo el dueño y el cliente, nunca uno mismo; system solo lo elimina otro system.
 export const canDeleteUser = (actor: Actor, target: Target): boolean =>
     !target.isSelf
-    && (target.scopeLevel === SCOPE_LEVEL.ADMINISTRADOR || target.scopeLevel === SCOPE_LEVEL.EMPLEADO)
+    && target.scopeLevel !== null
+    && target.scopeLevel !== SCOPE_LEVEL.SUPER_ADMIN
     && canManageUser(actor, target);

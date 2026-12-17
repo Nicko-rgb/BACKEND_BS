@@ -102,6 +102,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
         'company.create',
         'company.view',
         'company.edit',
+        'company.delete',
 
         // Sucursal
         'sucursal.create',

@@ -61,7 +61,7 @@ router.patch('/:userPublicId/status', resolveAuthorization('user.edit'), validat
 
 /**
  * @route DELETE /api/v2/users/:userPublicId
- * @desc  Borrado lógico de un administrador o empleado — quita sus asignaciones y permisos
+ * @desc  Borrado lógico de un usuario (no dueño ni cliente) — quita sus asignaciones y permisos
  * @access user.delete
  */
 router.delete('/:userPublicId', resolveAuthorization('user.delete'), validatePublicId('userPublicId'), deleteUser);

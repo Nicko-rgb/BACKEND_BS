@@ -36,6 +36,8 @@ const migration: MigrationFile = {
             access_token_encrypted: { type: DataTypes.TEXT, allowNull: false },
             public_key: { type: DataTypes.TEXT, allowNull: true },
             mp_user_id: { type: DataTypes.STRING(50), allowNull: true },
+            mp_account_name: { type: DataTypes.STRING(150), allowNull: true, comment: 'Titular de la cuenta de Mercado Pago' },
+            mp_account_email: { type: DataTypes.STRING(255), allowNull: true, comment: 'Correo de la cuenta de Mercado Pago' },
             refresh_token_encrypted: { type: DataTypes.TEXT, allowNull: true },
             token_expires_at: { type: DataTypes.DATE, allowNull: true },
             environment: {

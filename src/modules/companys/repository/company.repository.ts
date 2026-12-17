@@ -90,8 +90,20 @@ export const findRootById = async (companyId: number) => {
 // Consultas livianas para recursos independientes del detalle de empresa.
 export const findRootIdentityByPublicId = async (publicId: string) => Company.findOne({
     where: { public_id: publicId, parent_company_id: null },
-    attributes: ['company_id', 'public_id', 'name', 'tenant_id'],
+    attributes: ['company_id', 'public_id', 'name', 'tenant_id', 'owner_user_id'],
 });
+
+// Empresas raíz dadas y sus sucursales, con nombre.
+export const findWithBranchesByRootIds = async (rootIds: number[]) => Company.findAll({
+    where: { [Op.or]: [{ company_id: { [Op.in]: rootIds } }, { parent_company_id: { [Op.in]: rootIds } }] },
+    attributes: ['company_id', 'name', 'parent_company_id'],
+    order: [['name', 'ASC'], ['company_id', 'ASC']],
+});
+
+// Borrado lógico de empresas y sucursales.
+export const softDeleteByIds = async (ids: number[], transaction: Transaction) => {
+    await Company.destroy({ where: { company_id: { [Op.in]: ids } }, transaction });
+};
 
 export const findBranchesByParentId = async (companyId: number, allowedIds?: number[]) => Company.findAll({
     where: { parent_company_id: companyId, ...(allowedIds ? { company_id: { [Op.in]: allowedIds } } : {}) },

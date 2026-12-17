@@ -176,3 +176,13 @@ export const registerCompanySchema = Joi.object({
 export const updateCompanySchema = Joi.object(COMPANY_FIELDS).min(1).messages({
     'object.min': 'Debe enviar al menos un campo para actualizar',
 });
+
+// Confirmación de eliminar empresa: su nombre, escrito tal cual.
+export const deleteCompanySchema = Joi.object({
+    confirmation: Joi.string().trim().max(200).required()
+        .messages({
+            'string.empty': 'Escribe el nombre de la empresa para confirmar',
+            'string.max': 'El nombre no puede superar 200 caracteres',
+            'any.required': 'Escribe el nombre de la empresa para confirmar',
+        }),
+});

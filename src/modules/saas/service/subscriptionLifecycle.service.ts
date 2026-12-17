@@ -41,6 +41,11 @@ export const notifyCompanyActivated = (source: CompanyNoticeSource) => (
     notify(NotificationEvents.COMPANY_ACTIVATED, '[Company Activated]', companyNotice(source))
 );
 
+// Aviso al dueño de que se eliminó su empresa; con isTenant, el grupo completo y su suscripción.
+export const notifyCompanyDeleted = (source: CompanyNoticeSource, isTenant: boolean) => (
+    notify(NotificationEvents.COMPANY_DELETED, '[Company Deleted]', { ...companyNotice(source), planName: source.planName || null, isTenant })
+);
+
 type SubscriptionNoticeEvent = typeof NotificationEvents.SUBSCRIPTION_CANCELED
     | typeof NotificationEvents.SUBSCRIPTION_ENDED
     | typeof NotificationEvents.SUBSCRIPTION_REACTIVATED

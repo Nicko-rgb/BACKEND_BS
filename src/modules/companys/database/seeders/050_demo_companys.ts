@@ -3,7 +3,7 @@
  *
  * Crea en una sola transacción, replicando company.service.ts::register y
  * sucursal.service.ts::register:
- *   - Empresa principal en Perú (country_id 6, ubigeo 2078 Callería/Coronel
+ *   - Empresa principal en Perú (iso PE, ubigeo 250101 Callería/Coronel
  *     Portillo/Ucayali), con su propio tenant_id — is_enabled 'A'.
  *   - Dueño (rol super_admin) con DNI peruano, asignado a la empresa.
  *   - Suscripción ACTIVE al plan Pro, gateway MANUAL — igual que el alta sin MercadoPago.
@@ -36,9 +36,10 @@ import * as SaaSInvoiceRepository from '../../../saas/repository/saasInvoice.rep
 import { SaaSPlan } from '../../../saas/database/models';
 import * as RoleRepository from '../../../system/repository/role.repository';
 import * as CountryRepository from '../../../system/repository/country.repository';
+import * as UbigeoRepository from '../../../system/repository/ubigeo.repository';
 
-const PERU_COUNTRY_ID = 6;
-const CALLERIA_UBIGEO_ID = 2078; // Callería, Coronel Portillo, Ucayali (distrito/provincia/departamento)
+const PERU_ISO = 'PE';
+const CALLERIA_UBIGEO_CODE = '250101'; // Callería, Coronel Portillo, Ucayali (distrito/provincia/departamento)
 
 const OWNER_EMAIL = 'dueno@gmail.com';
 const ADMIN_EMAIL = 'admin@gmail.com';
@@ -56,9 +57,13 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
         throw new Error(`Ya existe una empresa con RUC ${COMPANY_DOCUMENT} — liberá ese documento antes de correr demoCompanySeed.`);
     }
 
-    const country = await CountryRepository.findById(PERU_COUNTRY_ID);
+    const country = await CountryRepository.findByIsoCountry(PERU_ISO);
     if (!country || !country.is_active) {
-        throw new Error('Perú (country_id 6) no existe o no está activo — corré countrySeed antes que demoCompanySeed.');
+        throw new Error('Perú (PE) no existe o no está activo — corré countrySeed antes que demoCompanySeed.');
+    }
+    const calleria = await UbigeoRepository.findByCode(CALLERIA_UBIGEO_CODE);
+    if (!calleria) {
+        throw new Error(`Ubigeo ${CALLERIA_UBIGEO_CODE} (Callería) no encontrado — corré ubigeoSeed antes que demoCompanySeed.`);
     }
 
     const proPlan = await SaaSPlan.findOne({ where: { code: 'PRO', is_active: true } });
@@ -87,13 +92,13 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             role_id: superAdminRole.role_id,
             tenant_id: tenantId,
             is_enabled: true,
-            country_id: PERU_COUNTRY_ID,
+            country_id: country.country_id,
             date_birth: '2002-01-15',
             gender: null,
             document_type: 'IDENTITY_CARD',
             document_number: '12345678',
             phone: '999888777',
-            ubigeo_id: CALLERIA_UBIGEO_ID,
+            ubigeo_id: calleria.ubigeo_id,
             preferences: null,
             default_payment_type_id: null,
             user_create: systemUserId,
@@ -107,8 +112,8 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             phone_cell: '987654321',
             phone: '014221234',
             website: null,
-            country_id: PERU_COUNTRY_ID,
-            ubigeo_id: CALLERIA_UBIGEO_ID,
+            country_id: country.country_id,
+            ubigeo_id: calleria.ubigeo_id,
             tenant_id: tenantId,
             public_id: idPublicId(),
             parent_company_id: null,
@@ -190,8 +195,8 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             phone_cell: '987650001',
             phone: null,
             website: null,
-            country_id: PERU_COUNTRY_ID,
-            ubigeo_id: CALLERIA_UBIGEO_ID,
+            country_id: country.country_id,
+            ubigeo_id: calleria.ubigeo_id,
             tenant_id: tenantId,
             public_id: idPublicId(),
             parent_company_id: company.company_id,
@@ -225,13 +230,13 @@ const seedFn = async (systemUserId?: number): Promise<void> => {
             role_id: adminRole.role_id,
             tenant_id: tenantId,
             is_enabled: true,
-            country_id: PERU_COUNTRY_ID,
+            country_id: country.country_id,
             date_birth: '2004-06-20',
             gender: null,
             document_type: 'IDENTITY_CARD',
             document_number: '87654321',
             phone: '987650002',
-            ubigeo_id: CALLERIA_UBIGEO_ID,
+            ubigeo_id: calleria.ubigeo_id,
             preferences: null,
             default_payment_type_id: null,
             user_create: systemUserId,

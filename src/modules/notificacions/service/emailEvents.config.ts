@@ -1,6 +1,7 @@
 import type { InferAttributes } from 'sequelize';
 import { companyWelcomeTemplate } from '../templates/email/companyWelcome';
 import { companyActivatedTemplate } from '../templates/email/companyActivated';
+import { companyDeletedTemplate } from '../templates/email/companyDeleted';
 import { forgotPasswordTemplate } from '../templates/email/forgotPassword';
 import { passwordChangedTemplate } from '../templates/email/passwordChanged';
 import { subscriptionCanceledTemplate } from '../templates/email/subscriptionCanceled';
@@ -49,7 +50,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         notificationType: 'WELCOME',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `¡Bienvenido a Booking Sport! Tu empresa ${p.companyName} fue registrada`,
+        subject: (p) => `¡Bienvenido a Booking Sport Plataforma! Tu empresa ${p.companyName} fue registrada`,
         html: (p) => companyWelcomeTemplate({ ...p, adminPanelUrl: adminPanelUrl(), supportUrl: supportUrl() }),
         actionUrl: (p) => p.paymentUrl ?? adminPanelUrl(),
         actionText: (p) => (p.paymentUrl ? 'Activar mi empresa' : 'Ir al panel'),
@@ -64,6 +65,17 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         html: (p) => companyActivatedTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',
+        dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
+    },
+    [NotificationEvents.COMPANY_DELETED]: {
+        channel: 'EMAIL',
+        notificationType: 'COMPANY_DELETED',
+        relatedEntityType: 'COMPANY',
+        to: (p) => p.ownerEmail,
+        subject: (p) => `Tu empresa ${p.companyName} fue eliminada de Booking Sport Plataforma`,
+        html: (p) => companyDeletedTemplate({ ...p, adminPanelUrl: adminPanelUrl(), supportUrl: supportUrl() }),
+        actionUrl: (p) => (p.isTenant ? null : adminPanelUrl()),
+        actionText: (p) => (p.isTenant ? null : 'Ir al panel'),
         dbFields: (p) => ({ clientId: p.ownerId, companyId: p.companyId, tenantId: p.tenantId, createdBy: p.createdBy }),
     },
     [NotificationEvents.FORGOT_PASSWORD]: {

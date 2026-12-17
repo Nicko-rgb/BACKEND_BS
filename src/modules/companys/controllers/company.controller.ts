@@ -1,7 +1,8 @@
 import type { Request, Response } from 'express';
 import * as CompanyService from '../service/company.service';
 import * as CompanyContextService from '../service/companyContext.service';
-import { toCompanyListDto, toCompanyDetailDto } from '../dto/company.dto';
+import * as CompanyDeletionService from '../service/companyDeletion.service';
+import { toCompanyListDto, toCompanyDetailDto, toCompanyDeletionPreviewDto } from '../dto/company.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 import { toPaginationMeta } from '../../../shared/utils/paginate';
 
@@ -52,4 +53,16 @@ export const getTenantTree = async (req: Request, res: Response) => {
     const tenantId = String(req.params.tenantId);
     const tree = await CompanyContextService.getTenantTree(req.user!, tenantId);
     return ApiResponse.ok(res, tree, 'Árbol del tenant obtenido');
+};
+
+// Lo que se elimina junto con la empresa, para confirmar antes de eliminarla.
+export const getDeletionPreview = async (req: Request, res: Response) => {
+    const scope = await CompanyDeletionService.getDeletionPreview(String(req.params.publicId), req.user!);
+    return ApiResponse.ok(res, toCompanyDeletionPreviewDto(scope), 'Alcance de la eliminación obtenido');
+};
+
+export const deleteCompany = async (req: Request, res: Response) => {
+    const { isTenant } = await CompanyDeletionService.deleteCompany(String(req.params.publicId), req.validatedData, req.user!);
+    const message = isTenant ? 'Empresa eliminada junto con todo su grupo. La suscripción fue cancelada.' : 'Empresa eliminada exitosamente';
+    return ApiResponse.ok(res, { isTenant }, message);
 };

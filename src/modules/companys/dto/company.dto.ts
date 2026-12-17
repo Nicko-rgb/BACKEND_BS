@@ -2,6 +2,7 @@ import type { Company } from '../database/models';
 import type { CompanyTree } from '../interfaces/company.interface';
 import type { Ubigeo } from '../../system/database/models';
 import type { CompanyPlanSummary } from '../../saas/interfaces/plan.interface';
+import type { CompanyDeletionScope } from '../service/companyDeletion.service';
 
 // Arma "Distrito, Provincia, Departamento" a partir de un ubigeo con su cadena de padres ya
 // incluida (parent → parent) — reusado para el de la empresa y el de cada sucursal en la grilla.
@@ -114,4 +115,15 @@ export const toCompanyTreeDto = (tree: CompanyTree) => ({
             name: space.name,
         })),
     })),
+});
+
+// Lo que se elimina con la empresa: otras empresas del grupo, sucursales, usuarios, plan y reservas que lo impiden.
+export const toCompanyDeletionPreviewDto = ({ company, isTenant, entities, userIds, subscription, activeBookings }: CompanyDeletionScope) => ({
+    companyName: company.name,
+    isTenant,
+    companies: entities.filter((entity) => entity.parent_company_id === null && entity.company_id !== company.company_id).map((entity) => entity.name),
+    branches: entities.filter((entity) => entity.parent_company_id !== null).map((entity) => entity.name),
+    users: userIds.length,
+    planName: isTenant ? subscription?.plan?.name ?? null : null,
+    activeBookings,
 });

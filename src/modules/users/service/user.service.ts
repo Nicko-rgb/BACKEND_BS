@@ -16,7 +16,7 @@ export const assertCountryAvailable = async (countryId: number) => {
     if (!country.is_active) throw new BadRequestError('El país seleccionado no está disponible actualmente.');
 };
 
-// Correo libre, incluidos usuarios eliminados.
+// Correo libre entre los usuarios no eliminados.
 export const assertEmailAvailable = async (email: string, exceptUserId?: number) => {
     const existing = await UserRepository.findByEmail(email);
     if (existing && existing.user_id !== exceptUserId) {

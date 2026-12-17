@@ -94,7 +94,7 @@ const migration: MigrationFile = {
                 IF EXISTS (
                     SELECT 1 FROM dsg_bss_company c
                     LEFT JOIN dsg_bss_saas_subscription_company sc ON sc.company_id = c.company_id
-                    WHERE c.tenant_id = group_tenant AND c.parent_company_id IS NULL
+                    WHERE c.tenant_id = group_tenant AND c.parent_company_id IS NULL AND c.deleted_at IS NULL
                       AND (sc.subscription_id IS NULL OR sc.subscription_id <> subscription_key)
                 ) OR EXISTS (
                     SELECT 1 FROM dsg_bss_saas_subscription_company sc
