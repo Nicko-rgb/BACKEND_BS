@@ -6,7 +6,7 @@ import type { SaaSPlan } from '../database/models';
 
 // Todos los planes (activos e inactivos), sin paginar — listado de administración
 export const list = async () => {
-    return cacheUtility.withCache('saas:plans', {}, async () => {
+    return cacheUtility.withCache('saas:plans:list', {}, async () => {
         const rows = await SaaSPlanRepository.findAll();
         const referencesCount = await SaaSPlanRepository.countReferencesByIds(rows.map((row) => row.plan_id));
         return { rows, referencesCount };

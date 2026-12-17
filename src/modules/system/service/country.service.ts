@@ -7,7 +7,7 @@ import type { Country } from '../database/models';
 
 // ── Todos los países (activos e inactivos), sin paginar — catálogo chico, listado de administración ───
 export const list = async () => {
-    return cacheUtility.withCache('system:countries', {}, async () => {
+    return cacheUtility.withCache('system:countries:list', {}, async () => {
         const rows = await CountryRepository.findAll();
         const referencesCount = await CountryRepository.countReferencesByIds(rows.map((row) => row.country_id));
         return { rows, referencesCount };
