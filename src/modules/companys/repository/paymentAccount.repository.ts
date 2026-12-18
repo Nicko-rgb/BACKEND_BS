@@ -2,7 +2,6 @@ import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize
 import { PaymentAccount, Company } from '../database/models';
 
 export const listBySucursal = (sucursalId: number) => PaymentAccount.findAll({
-    include: [{ association: 'qr', required: false }],
     where: { sucursal_id: sucursalId }, order: [['payment_type_id', 'ASC']],
 });
 export const findBySucursalAndType = (sucursalId: number, typeId: number, transaction?: Transaction) =>

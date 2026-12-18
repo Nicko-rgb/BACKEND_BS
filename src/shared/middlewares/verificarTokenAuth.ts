@@ -36,7 +36,8 @@ export const verificarTokenAuth = async (req: Request, _res: Response, next: Nex
         req.user = decoded;
         next();
     } catch (error) {
-        // TokenExpiredError / JsonWebTokenError (jsonwebtoken) tienen rama propia en GlobalErrorHandler
+        if (error instanceof jwt.TokenExpiredError) return next(new UnauthorizedError('Tu sesión expiró. Vuelve a iniciar sesión.'));
+        if (error instanceof jwt.JsonWebTokenError) return next(new UnauthorizedError('Sesión inválida. Vuelve a iniciar sesión.'));
         next(error);
     }
 };

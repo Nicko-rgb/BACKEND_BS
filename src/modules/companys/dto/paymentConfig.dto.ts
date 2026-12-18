@@ -1,4 +1,3 @@
-import { toMediaDto } from '../../system/dto/media.dto';
 import { maskEmail } from '../utils/maskEmail';
 import type { MercadoPagoCredential } from '../database/models';
 
@@ -28,7 +27,6 @@ export const toManualPaymentAccountDto = (account: import('../database/models').
     account_number: account.account_number,
     account_alias: account.account_alias,
     qr_url: account.qr_url,
-    qr: account.qr ? toMediaDto(account.qr) : null,
     bank_name: account.bank_name,
     isActive: account.is_active,
 });
