@@ -154,15 +154,6 @@ class GlobalErrorHandler {
             return ApiResponse.error(req, res, 'DATABASE_ERROR', error.parent?.message || error.message, null, 500);
         }
 
-        // Error de autenticación JWT
-        if (error.name === 'TokenExpiredError') {
-            return ApiResponse.error(req, res, 'TOKEN_EXPIRED', 'Token expirado', null, 401);
-        }
-
-        if (error.name === 'JsonWebTokenError') {
-            return ApiResponse.error(req, res, 'INVALID_TOKEN', 'Token inválido', null, 401);
-        }
-
         // Errores personalizados con statusCode
         if (error.statusCode) {
             const code = error.code || error.name || 'CUSTOM_ERROR';

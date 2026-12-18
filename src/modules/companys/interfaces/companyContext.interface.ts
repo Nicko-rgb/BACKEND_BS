@@ -16,7 +16,8 @@ export interface ContextCompanyRecord {
     owner_user_id?: number | null;
     public_id: string;
     name: string;
-    address?: string | null;
+    country_id: number;
+    address: string;
     status?: ContextCompanyStatus | null;
     country?: ContextCountryRecord | null;
 }
@@ -31,8 +32,8 @@ export interface ContextSpaceRecord {
 export interface CompanyContextSucursalOut {
     publicId: string;
     name: string;
-    countryId: number | null;
-    address: string | null;
+    countryId: number;
+    address: string;
     status: ContextCompanyStatus | null;
     openTime: string | null;
     closeTime: string | null;
@@ -52,7 +53,7 @@ export interface CompanyContextSucursalOut {
 export interface CompanyContextCompanyOut {
     publicId: string;
     name: string;
-    countryId: number | null;
+    countryId: number;
     access: boolean;
     isPrimary: boolean;
     sucursales: CompanyContextSucursalOut[];

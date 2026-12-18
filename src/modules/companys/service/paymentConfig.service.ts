@@ -14,7 +14,6 @@ const resolveManualPayment = async (publicId: string, typeId: number, user: Auth
     if (!Number.isSafeInteger(typeId) || typeId <= 0) throw new BadRequestError('Tipo de pago inválido');
     const type = await PaymentType.findByPk(typeId);
     if (!type) throw new NotFoundError('Tipo de pago no encontrado');
-    if (sucursal.country_id == null) throw new BadRequestError('La sucursal debe tener un país asignado');
     if (type.country_id != null && Number(type.country_id) !== Number(sucursal.country_id)) {
         throw new BadRequestError('El tipo de pago no corresponde al país de la sucursal');
     }

@@ -49,7 +49,7 @@ const buildTree = async (user: ContextUser, tenantId: string): Promise<CompanyCo
         companies.set(id, {
             publicId: root.public_id,
             name: root.name,
-            countryId: root.country?.country_id ?? null,
+            countryId: Number(root.country_id),
             access: entityAccess(id),
             isPrimary: primaryByCompany.get(id) ?? false,
             sucursales: [],
@@ -66,8 +66,8 @@ const buildTree = async (user: ContextUser, tenantId: string): Promise<CompanyCo
         parent.sucursales.push({
             publicId: sucursal.public_id,
             name: sucursal.name,
-            countryId: sucursal.country?.country_id ?? null,
-            address: sucursal.address ?? null,
+            countryId: Number(sucursal.country_id),
+            address: sucursal.address,
             status: sucursal.status ?? null,
             openTime: schedule?.opening_time ?? null,
             closeTime: schedule?.closing_time ?? null,

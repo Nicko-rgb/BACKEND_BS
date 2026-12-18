@@ -1,7 +1,7 @@
 import { Company, Space } from '../database/models';
 import type { ContextCompanyRecord, ContextSpaceRecord } from '../interfaces/companyContext.interface';
 
-const COMPANY_ATTRIBUTES = ['company_id', 'parent_company_id', 'owner_user_id', 'public_id', 'name', 'address', 'status'];
+const COMPANY_ATTRIBUTES = ['company_id', 'parent_company_id', 'owner_user_id', 'public_id', 'name', 'address', 'country_id', 'status'];
 const COUNTRY_ATTRIBUTES = ['country_id', 'iso_currency', 'currency', 'currency_simbol'];
 
 // Empresas y sucursales de un tenant con el país (moneda) de cada una.
