@@ -5,6 +5,8 @@
 export interface WebhookNotification {
     dataId?: string;
     type?: string;
+    action?: string;
+    userId?: string | number;
     xSignature?: string;
     xRequestId?: string;
 }

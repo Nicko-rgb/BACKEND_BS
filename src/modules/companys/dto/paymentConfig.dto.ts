@@ -14,9 +14,8 @@ const toMercadoPagoAccountDto = (credential: MercadoPagoCredential) => {
 };
 
 // Estado de la conexión de Mercado Pago — nunca expone los tokens.
-export const toMercadoPagoStatusDto = (credential: MercadoPagoCredential | null, connected: boolean) => ({
-    connected,
-    needsReconnect: Boolean(credential) && !connected,
+export const toMercadoPagoStatusDto = (credential: MercadoPagoCredential | null) => ({
+    connected: Boolean(credential),
     environment: credential?.environment ?? null,
     account: credential ? toMercadoPagoAccountDto(credential) : null,
 });
@@ -28,5 +27,4 @@ export const toManualPaymentAccountDto = (account: import('../database/models').
     account_alias: account.account_alias,
     qr_url: account.qr_url,
     bank_name: account.bank_name,
-    isActive: account.is_active,
 });

@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import sequelize from '../../../config/db';
 import logger from '../../../config/logger';
 import {
@@ -22,6 +23,8 @@ const MERCADO_PAGO_COUNTRY_ISO = 'PE';
 const STATE_PURPOSE = 'mercadopago_oauth';
 const STATE_TTL_MS = 60 * 60 * 1000;
 const RENEWAL_WINDOW_MS = 15 * 24 * 60 * 60 * 1000;
+// Tiempo hasta la siguiente corrida del job: lo que venza antes se elimina.
+const EXPIRATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 // Códigos de MercadoPago que indican que la cuenta ya no autoriza a la aplicación.
 const REVOKED_CODES = ['invalid_grant', 'unauthorized_client'];
 
@@ -100,7 +103,6 @@ const toTokenFields = (tokens: MpOAuthTokens) => ({
     refresh_token_encrypted: encrypt(tokens.refresh_token),
     public_key: tokens.public_key,
     token_expires_at: new Date(Date.now() + tokens.expires_in * 1000),
-    is_active: true,
 });
 
 // Dueño del grupo con los datos comunes a los avisos de Mercado Pago.
@@ -183,13 +185,10 @@ export const connect = async ({ code, state }: ConnectMercadoPagoInput, user: Au
     return sucursal;
 };
 
-// Credencial de la sucursal y si todavía sirve para cobrar.
+// Credencial de la sucursal; null si no está conectada.
 export const getStatus = async (sucursalPublicId: string, user: AuthenticatedUser) => {
     const sucursal = await resolveMercadoPagoSucursal(sucursalPublicId, user);
-    const credential = await MercadoPagoCredentialRepository.findBySucursalIdWithUsers(sucursal.company_id);
-    const isExpired = Boolean(credential?.token_expires_at && credential.token_expires_at <= new Date());
-
-    return { credential, connected: Boolean(credential?.is_active) && !isExpired };
+    return MercadoPagoCredentialRepository.findBySucursalIdWithUsers(sucursal.company_id);
 };
 
 // Elimina la credencial de la sucursal.
@@ -217,42 +216,54 @@ const notifyReconnect = async (credentials: MercadoPagoCredential[]): Promise<vo
     }
 };
 
-/**
- * Renueva los tokens de una cuenta en todas sus sucursales, con las filas bloqueadas.
- * Si la cuenta retiró la autorización las desactiva y las devuelve.
- */
-const renewAccount = async (mpUserId: string, expiresBefore: Date): Promise<MercadoPagoCredential[]> =>
-    sequelize.transaction(async (transaction) => {
-        const credentials = await MercadoPagoCredentialRepository.lockExpiring(mpUserId, expiresBefore, transaction);
-        const refreshToken = credentials[0]?.refresh_token_encrypted;
-        if (!refreshToken) return [];
+// Elimina las credenciales que bloquea `lock` y avisa a sus dueños.
+const removeCredentials = async (reason: string, lock: (transaction: Transaction) => Promise<MercadoPagoCredential[]>): Promise<void> => {
+    const credentials = await sequelize.transaction(async (transaction) => {
+        const rows = await lock(transaction);
+        await MercadoPagoCredentialRepository.removeByIds(rows.map((row) => row.credential_id), transaction);
+        return rows;
+    });
+    if (credentials.length === 0) return;
 
-        let tokens: MpOAuthTokens;
-        try {
-            tokens = await refreshOAuthToken(decrypt(refreshToken));
-        } catch (error: unknown) {
-            if (!(error instanceof MpOAuthError) || !REVOKED_CODES.includes(error.code)) throw error;
-            await MercadoPagoCredentialRepository.updateByMpUserId(mpUserId, 'PRODUCTION', { is_active: false }, transaction);
-            return credentials;
-        }
+    logger.warn(`[MercadoPagoConnection] ${reason} — ${credentials.length} sucursal(es) desconectada(s)`);
+    await notifyReconnect(credentials);
+};
+
+// La cuenta retiró la autorización: desconecta todas sus sucursales.
+export const removeAccount = async (mpUserId: string): Promise<void> => removeCredentials(
+    `La cuenta ${mpUserId} retiró la autorización`,
+    (transaction) => MercadoPagoCredentialRepository.lockByMpUserId(mpUserId, transaction),
+);
+
+// Renueva los tokens de una cuenta en todas sus sucursales, con las filas bloqueadas.
+const renewAccount = async (mpUserId: string, expiresBefore: Date): Promise<void> =>
+    sequelize.transaction(async (transaction) => {
+        const [credential] = await MercadoPagoCredentialRepository.lockExpiring(mpUserId, expiresBefore, transaction);
+        if (!credential?.refresh_token_encrypted) return;
+
+        const tokens = await refreshOAuthToken(decrypt(credential.refresh_token_encrypted));
         await MercadoPagoCredentialRepository.updateByMpUserId(mpUserId, 'PRODUCTION', toTokenFields(tokens), transaction);
-        return [];
     });
 
-// Renueva las cuentas de producción próximas a vencer; si una falla, sigue con las demás.
+const isRevoked = (error: unknown) => error instanceof MpOAuthError && REVOKED_CODES.includes(error.code);
+
+/** Renueva las cuentas de producción próximas a vencer y elimina las que retiraron la autorización o vencen sin renovarse; si una falla, sigue con las demás. */
 export const renewExpiringAccounts = async (): Promise<void> => {
     const expiresBefore = new Date(Date.now() + RENEWAL_WINDOW_MS);
     const mpUserIds = await MercadoPagoCredentialRepository.findExpiringMpUserIds(expiresBefore);
 
     for (const mpUserId of mpUserIds) {
         try {
-            const revoked = await renewAccount(mpUserId, expiresBefore);
-            if (revoked.length > 0) {
-                logger.warn(`[MercadoPagoConnection] La cuenta ${mpUserId} retiró la autorización — ${revoked.length} sucursal(es) por reconectar`);
-                await notifyReconnect(revoked);
-            }
+            await renewAccount(mpUserId, expiresBefore).catch((error: unknown) => {
+                if (!isRevoked(error)) throw error;
+                return removeAccount(mpUserId);
+            });
         } catch (error: unknown) {
             logger.error(`[MercadoPagoConnection] No se pudo renovar la cuenta ${mpUserId}: ${toErrorMessage(error)}`);
         }
     }
+
+    await removeCredentials('Credenciales vencidas', (transaction) => MercadoPagoCredentialRepository.lockExpired(
+        new Date(Date.now() + EXPIRATION_WINDOW_MS), transaction,
+    ));
 };

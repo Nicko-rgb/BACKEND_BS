@@ -13,7 +13,7 @@ const router = createRouter();
  * @access usuarios con permiso space.business_hour_manage (sobre espacios de su alcance)
  */
 router.get('/space/:spacePublicId/list',
-    resolveAuthorization('space.business_hour_manage'),
+    resolveAuthorization('space.business_hour_manage', 'booking.view'),
     validatePublicId('spacePublicId'),
     listHours
 );

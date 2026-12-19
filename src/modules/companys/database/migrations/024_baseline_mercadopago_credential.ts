@@ -45,7 +45,6 @@ const migration: MigrationFile = {
                 allowNull: false,
                 defaultValue: 'SANDBOX'
             },
-            is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
             connected_at: { type: DataTypes.DATE, allowNull: true },
             user_create: {
                 type: DataTypes.BIGINT,

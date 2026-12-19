@@ -23,7 +23,6 @@ export class PaymentAccount extends Model<InferAttributes<PaymentAccount>, Infer
     declare account_name: string | null;
     declare qr_url: string | null;
     declare bank_name: string | null;
-    declare is_active: CreationOptional<boolean>;
     declare user_create: number;
     declare user_update: number | null;
     declare readonly created_at: CreationOptional<Date>;
@@ -80,12 +79,6 @@ PaymentAccount.init({
         type: DataTypes.STRING(100),
         allowNull: true,
         comment: 'Nombre del banco (BCP, BBVA, Interbank, Scotiabank, Yape)'
-    },
-    is_active: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-        defaultValue: true,
-        comment: 'Indica si la cuenta está activa (soft delete)'
     },
     user_create: {
         type: DataTypes.BIGINT,

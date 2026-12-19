@@ -43,7 +43,6 @@ const migration: MigrationFile = {
             account_name: { type: DataTypes.STRING(200), allowNull: true },
             qr_url: { type: DataTypes.STRING(500), allowNull: true },
             bank_name: { type: DataTypes.STRING(100), allowNull: true },
-            is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
             user_create: {
                 type: DataTypes.BIGINT,
                 allowNull: false,

@@ -12,18 +12,16 @@ import { Company, associateCompany } from './Company';
 import { Space, associateSpace } from './Space';
 import { BusinessHour, associateBusinessHour } from './BusinessHour';
 import { Configuration, associateConfiguration } from './Configuration';
-import { ConfigurationPayment, associateConfigurationPayment } from './ConfigurationPayment';
 import { PaymentAccount, associatePaymentAccount } from './PaymentAccount';
 import { Rating, associateRating } from './Rating';
 import { MercadoPagoCredential, associateMercadoPagoCredential } from './MercadoPagoCredential';
 
-export { Company, Space, BusinessHour, Configuration, ConfigurationPayment, PaymentAccount, Rating, MercadoPagoCredential };
+export { Company, Space, BusinessHour, Configuration, PaymentAccount, Rating, MercadoPagoCredential };
 
-associateCompany({ User, UserFavorite, UserCompany, UserSucursal, Space, Configuration, ConfigurationPayment, Rating, Country, Ubigeo, Media });
+associateCompany({ User, UserFavorite, UserCompany, UserSucursal, Space, Configuration, Rating, Country, Ubigeo, Media });
 associateSpace({ User, Company, BusinessHour, SurfaceType, SportType, SportCategory, Media });
 associateBusinessHour({ Space });
 associateConfiguration({ Company, User });
-associateConfigurationPayment({ Company, User, PaymentType });
 associatePaymentAccount({ Company, User, PaymentType, Media });
 associateRating({ User, Company });
 associateMercadoPagoCredential({ Company, User });

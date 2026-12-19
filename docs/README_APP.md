@@ -97,7 +97,6 @@ PostgreSQL, tablas con prefijo `dsg_bss_`.
 | `dsg_bss_space` | Espacios deportivos (pertenecen a una sucursal) |
 | `dsg_bss_business_hour` | Horarios de operación por espacio |
 | `dsg_bss_configuration` | Configuración operativa de la sucursal (redes, horarios, precio mínimo) |
-| `dsg_bss_configuration_payment` | Métodos de pago activos por sucursal |
 | `dsg_bss_payment_account` | Cuentas bancarias / Yape / QR por sucursal |
 | `dsg_bss_ratings` | Reseñas de espacios |
 | `dsg_bss_media` | Archivos (imágenes/videos) polimórficos por `medible_type` |

@@ -204,7 +204,7 @@ export const EMAIL_EVENT_CONFIG: Partial<{ [E in NotificationEvent]: EmailEventC
         notificationType: 'MERCADO_PAGO_RECONNECT',
         relatedEntityType: 'COMPANY',
         to: (p) => p.ownerEmail,
-        subject: (p) => `Vuelve a conectar Mercado Pago en ${p.companyName}`,
+        subject: (p) => `Tu cuenta de Mercado Pago se desconectó de ${p.companyName}`,
         html: (p) => mercadoPagoReconnectTemplate({ ...p, adminPanelUrl: adminPanelUrl() }),
         actionUrl: () => adminPanelUrl(),
         actionText: () => 'Ir al panel',

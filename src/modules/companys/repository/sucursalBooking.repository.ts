@@ -2,7 +2,7 @@ import { Op, QueryTypes } from 'sequelize';
 import sequelize from '../../../config/db';
 import { publishedSucursalSql } from './setupGuide.repository';
 import { toSequelizePagination } from '../../../shared/utils/paginate';
-import { Company, Rating } from '../database/models';
+import { Company, Rating, Space } from '../database/models';
 import type { SucursalBookingListQuery, SucursalBookingRow, SucursalRatingSummary } from '../interfaces/sucursalBooking.interface';
 
 const WHERE_PUBLISHED = `
@@ -96,4 +96,35 @@ export const findApprovedReviews = async (sucursalId: number, limit: number) => 
     include: [{ association: 'user', attributes: ['first_name', 'last_name'] }],
     order: [['rated_at', 'DESC']],
     limit,
+});
+
+// Id y país de una sucursal activa y publicada.
+export const findPublishedKeys = async (publicId: string) => Company.findOne({
+    attributes: ['company_id', 'country_id'],
+    where: {
+        public_id: publicId,
+        parent_company_id: { [Op.ne]: null },
+        status: 'ACTIVE',
+        [Op.and]: sequelize.literal(publishedSucursalSql('"Company"."company_id"')),
+    },
+});
+
+// Espacio activo de una sucursal publicada, con su deporte y la sucursal con su moneda, zona horaria y horario de atención.
+export const findPublishedSpace = async (spacePublicId: string) => Space.findOne({
+    where: { public_id: spacePublicId, status_space: 'ACTIVE' },
+    include: [
+        { association: 'sportType', attributes: ['name'] },
+        {
+            association: 'sucursal', required: true, attributes: ['public_id', 'name'],
+            where: {
+                parent_company_id: { [Op.ne]: null },
+                status: 'ACTIVE',
+                [Op.and]: sequelize.literal(publishedSucursalSql('"sucursal"."company_id"')),
+            },
+            include: [
+                { association: 'country', attributes: ['iso_currency', 'currency', 'currency_simbol', 'time_zone'] },
+                { association: 'sucursalConfiguration', attributes: ['opening_time', 'closing_time'] },
+            ],
+        },
+    ],
 });
