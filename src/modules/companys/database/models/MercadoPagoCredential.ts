@@ -21,7 +21,6 @@ export class MercadoPagoCredential extends Model<InferAttributes<MercadoPagoCred
     declare refresh_token_encrypted: string | null;
     declare token_expires_at: Date | null;
     declare environment: CreationOptional<MpEnvironment>;
-    declare is_active: CreationOptional<boolean>;
     declare connected_at: Date | null;
     declare user_create: number;
     declare user_update: number | null;
@@ -89,12 +88,6 @@ MercadoPagoCredential.init({
         allowNull: false,
         defaultValue: 'SANDBOX',
         comment: 'Ambiente de la credencial conectada'
-    },
-    is_active: {
-        type: DataTypes.BOOLEAN,
-        allowNull: false,
-        defaultValue: true,
-        comment: 'false = la cuenta retiró la autorización y hay que reconectarla'
     },
     connected_at: {
         type: DataTypes.DATE,

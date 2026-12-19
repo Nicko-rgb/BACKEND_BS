@@ -219,15 +219,11 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
         return { newCompany: primary.company, newUser: primary.owner, coverage, subscription };
     });
 
-    // Recarga con el include de dueño (findByIdWithOwner) para poder armar el mismo DTO que
-    // usa el listado — la instancia devuelta por Company.create() no trae las asociaciones.
-    const companyWithOwner = await CompanyRepository.findByIdWithOwner(newCompany.company_id);
-    const plans = await SaaSSubscriptionRepository.findPlansByCompanyIds([newCompany.company_id]);
     const notice = { company: newCompany, owner: newUser, planName: coverage.planName, createdBy: user.user_id };
 
     if (!subscription) {
         await notifyCompanyActivated(notice);
-        return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink: null };
+        return { company: newCompany, paymentLink: null };
     }
 
     // Fuera de la transacción: un fallo de MercadoPago o del email no revierte el alta.
@@ -240,5 +236,5 @@ export const register = async (payload: RegisterCompanyInput, user: Authenticate
         paymentLink = 'FAILED';
         logger.error(`[CompanyService.register] No se pudo generar o enviar el link de pago de la empresa ${newCompany.company_id}`, { error: err });
     }
-    return { company: companyWithOwner!, plan: plans[newCompany.company_id] ?? null, paymentLink };
+    return { company: newCompany, paymentLink };
 };

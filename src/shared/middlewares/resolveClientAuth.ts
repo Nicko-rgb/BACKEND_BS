@@ -37,3 +37,10 @@ export const resolveClientAuth = () => async (req: Request, res: Response, next:
 
     next();
 };
+
+// Como resolveClientAuth, pero sin header Authorization sigue como invitado (sin req.user).
+export const resolveOptionalClientAuth = () => {
+    const required = resolveClientAuth();
+    return (req: Request, res: Response, next: NextFunction): Promise<void> | void =>
+        req.headers.authorization ? required(req, res, next) : next();
+};

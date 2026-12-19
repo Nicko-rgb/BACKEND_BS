@@ -2,7 +2,8 @@ import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
 import { createManualBookingSchema, listSpaceBookingsSchema, registerBookingPaymentSchema } from '../dto/booking.schema';
-import { create, listBySpace, registerPayment } from '../controllers/bookingAdmin.controller';
+import { occupancySchema } from '../dto/recursosBooking.schema';
+import { create, listBySpace, listHolds, registerPayment } from '../controllers/bookingAdmin.controller';
 
 const router = createRouter();
 
@@ -31,6 +32,18 @@ router.get('/spaces/:spacePublicId',
     validatePublicId('spacePublicId'),
     validateQuery(listSpaceBookingsSchema),
     listBySpace
+);
+
+/**
+ * @route GET /api/v2/bookings/admin/spaces/:spacePublicId/holds?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
+ * @desc  Holds activos del espacio entre dos fechas, sin datos del cliente
+ * @access booking.view
+ */
+router.get('/spaces/:spacePublicId/holds',
+    resolveAuthorization('booking.view'),
+    validatePublicId('spacePublicId'),
+    validateQuery(occupancySchema),
+    listHolds
 );
 
 export default router;

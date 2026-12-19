@@ -19,13 +19,16 @@ const paymentTypeIdSchema = Joi.number().integer().positive().messages({
 });
 
 // DATEONLY debe seguir siendo string: se valida la fecha sin convertirla a la zona del servidor.
-const dateSchema = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((value: string, helpers) => {
+export const dateSchema = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((value: string, helpers) => {
     const date = new Date(`${value}T00:00:00.000Z`);
     if (value.startsWith('0000-') || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
         return helpers.message({ custom: 'La fecha debe ser válida y tener formato YYYY-MM-DD' });
     }
     return value;
 });
+
+export const startTimeSchema = Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const endTimeSchema = Joi.string().pattern(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/);
 
 export const bookingClientSchema = Joi.object({
     first_name: Joi.string().trim().min(2).max(100).required(),
@@ -37,8 +40,8 @@ export const bookingClientSchema = Joi.object({
 export const createManualBookingSchema = Joi.object({
     client: bookingClientSchema.required(),
     booking_date: dateSchema.required(),
-    start_time: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).required(),
-    end_time: Joi.string().pattern(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/).required(),
+    start_time: startTimeSchema.required(),
+    end_time: endTimeSchema.required(),
     total_amount: amountSchema('El precio total').required(),
     payment_type_id: paymentTypeIdSchema.required(),
     // PENDING: nada cobrado · DEPOSIT: adelanto cobrado · PAID: total cobrado.

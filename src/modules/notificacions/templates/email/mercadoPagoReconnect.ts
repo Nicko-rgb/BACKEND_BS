@@ -7,20 +7,21 @@ export interface MercadoPagoReconnectData {
     adminPanelUrl: string;
 }
 
-// Aviso de cuenta de Mercado Pago sin autorización: las sucursales no cobran en línea hasta reconectarla.
+// Aviso de cuenta de Mercado Pago desconectada: las sucursales no cobran en línea hasta volver a conectarla.
 export const mercadoPagoReconnectTemplate = ({ ownerName, companyName, branchNames, adminPanelUrl }: MercadoPagoReconnectData): string => base({
-    title: 'Vuelve a conectar Mercado Pago',
+    title: 'Tu cuenta de Mercado Pago se desconectó',
     content: `
         <h2 style="margin:0 0 6px;font-size:20px;color:#2c9d75;">Hola, ${ownerName}</h2>
         <p style="margin:0 0 20px;font-size:15px;color:#1a202c;font-weight:600;">
-            La conexión de <strong>${companyName}</strong> con Mercado Pago dejó de funcionar.
+            La cuenta de Mercado Pago de <strong>${companyName}</strong> se desconectó de Booking Sport.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-            Estas sucursales no podrán cobrar con Mercado Pago hasta que vuelvas a conectar la cuenta:
+            Esto ocurre cuando se retira el permiso desde Mercado Pago o la conexión vence.
+            Estas sucursales no podrán cobrar con Mercado Pago hasta que conectes una cuenta:
             <strong>${branchNames.join(', ')}</strong>.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-            Entra al panel, abre <strong>Configuración de pagos</strong>, elige la sucursal y pulsa <strong>Reconectar</strong>.
+            Entra al panel, abre <strong>Configuración de pagos</strong>, elige la sucursal y pulsa <strong>Conectar</strong>.
         </p>
         <div style="text-align:center;margin:28px 0;">
             <a href="${adminPanelUrl}"

@@ -44,8 +44,8 @@ const REGISTER_MESSAGES = {
 export const registerCompany = async (req: Request, res: Response) => {
     const data = req.validatedData;
     const user = req.user;
-    const { company, plan, paymentLink } = await CompanyService.register(data, user!);
-    return ApiResponse.created(res, toCompanyListDto(company, plan), REGISTER_MESSAGES[paymentLink ?? 'NONE']);
+    const { company, paymentLink } = await CompanyService.register(data, user!);
+    return ApiResponse.created(res, { publicId: company.public_id }, REGISTER_MESSAGES[paymentLink ?? 'NONE']);
 };
 
 // Árbol empresa → sucursales → espacios del tenant, con `access` por nodo.

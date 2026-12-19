@@ -15,7 +15,6 @@ import { idPublicId } from '../../../../shared/utils/ids';
 import type { User, UserFavorite, UserCompany, UserSucursal } from '../../../users/database/models';
 import type { Space } from './Space';
 import type { Configuration } from './Configuration';
-import type { ConfigurationPayment } from './ConfigurationPayment';
 import type { Rating } from './Rating';
 import type { Country, Ubigeo, Media } from '../../../system/database/models';
 
@@ -221,7 +220,6 @@ export function associateCompany(models: {
     UserSucursal: typeof UserSucursal;
     Space: typeof Space;
     Configuration: typeof Configuration;
-    ConfigurationPayment: typeof ConfigurationPayment;
     Rating: typeof Rating;
     Country: typeof Country;
     Ubigeo: typeof Ubigeo;
@@ -243,10 +241,6 @@ export function associateCompany(models: {
     Company.hasMany(models.Space, {
         foreignKey: 'sucursal_id',
         as: 'spaces'
-    });
-    Company.hasMany(models.ConfigurationPayment, {
-        foreignKey: 'sucursal_id',
-        as: 'paymentConfigurations'
     });
     Company.hasOne(models.Configuration, {
         foreignKey: 'sucursal_id',

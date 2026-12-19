@@ -1,9 +1,16 @@
-import { toCurrencyDto } from './currency.dto';
-import type { Rating, Space } from '../database/models';
-import type { SucursalBookingDetail, SucursalBookingRow } from '../interfaces/sucursalBooking.interface';
+import { toCurrencyDto } from '../../companys/dto/currency.dto';
+import type { Rating, Space } from '../../companys/database/models';
+import type { SucursalBookingDetail, SucursalBookingRow } from '../../companys/interfaces/sucursalBooking.interface';
+import type { PaymentMethod, SpaceOccupancy, SpaceSchedule } from '../interfaces/recursosBooking.interface';
+import { DAYS_OF_WEEK } from '../../companys/interfaces/hour.interface';
 
 // 'HH:mm:ss' → 'HH:mm'
 const toShortTime = (time?: string | null) => time?.slice(0, 5) ?? null;
+
+const toRange = ({ start_time, end_time }: { start_time: string; end_time: string }) => ({
+    startTime: start_time.slice(0, 5),
+    endTime: end_time.slice(0, 5),
+});
 
 // Texto separado por comas → lista sin vacíos.
 const toList = (text?: string | null) => text?.split(',').map((item) => item.trim()).filter(Boolean) ?? [];
@@ -88,3 +95,58 @@ export const toSucursalBookingDetailDto = ({ sucursal, banner, rating, reviews }
         sports: sportNames.map((name) => ({ name, spaces: spaces.filter((space) => (space.sport ?? 'Otros') === name) })),
     };
 };
+
+/** Horario semanal para el timeline: espacio, sucursal y bloques con precio de cada día (lunes a domingo). */
+export const toSpaceScheduleDto = ({ space, hours }: SpaceSchedule) => {
+    const sucursal = space.sucursal;
+    const config = sucursal?.sucursalConfiguration;
+
+    return {
+        space: {
+            publicId: space.public_id,
+            name: space.name,
+            sport: space.sportType?.name ?? null,
+            minBookingMinutes: space.minimum_booking_minutes,
+            maxBookingMinutes: space.maximum_booking_minutes,
+            bufferMinutes: space.booking_buffer_minutes,
+        },
+        sucursal: {
+            publicId: sucursal?.public_id,
+            name: sucursal?.name,
+            openingTime: toShortTime(config?.opening_time),
+            closingTime: toShortTime(config?.closing_time),
+            timeZone: sucursal?.country?.time_zone ?? null,
+            currency: toCurrencyDto(sucursal?.country),
+        },
+        week: DAYS_OF_WEEK.map((dayOfWeek) => ({
+            dayOfWeek,
+            blocks: hours
+                .filter((hour) => hour.day_of_week === dayOfWeek)
+                .map((hour) => ({ ...toRange(hour), price: hour.price, isClosed: hour.is_closed })),
+        })),
+    };
+};
+
+/** Franjas ocupadas ordenadas por fecha y hora; los holds incluyen su vencimiento e isMine para los del usuario. */
+export const toSpaceOccupancyDto = ({ bookings, holds, userId }: SpaceOccupancy) => [
+    ...bookings.map((booking) => ({ date: booking.booking_date, ...toRange(booking), type: 'BOOKING', expiresAt: null, isMine: false })),
+    ...holds.map((hold) => ({
+        date: hold.booking_date, ...toRange(hold), type: 'HOLD', expiresAt: hold.expires_at,
+        isMine: userId !== null && String(hold.user_id) === String(userId),
+    })),
+].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+
+export const toPaymentMethodDto = ({ type, account, publicKey }: PaymentMethod) => ({
+    id: type.payment_type_id,
+    code: type.code,
+    name: type.name,
+    description: type.description,
+    processingTime: type.processing_time,
+    account: account && {
+        name: account.account_name,
+        number: account.account_number,
+        bankName: account.bank_name,
+        qrUrl: account.qr_url,
+    },
+    publicKey,
+});

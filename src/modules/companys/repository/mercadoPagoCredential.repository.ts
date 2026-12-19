@@ -7,7 +7,6 @@ type CredentialFields = InferAttributes<MercadoPagoCredential>;
 // Credenciales de producción renovables que vencen antes de la fecha.
 const expiringWhere = (expiresBefore: Date) => ({
     environment: 'PRODUCTION' as const,
-    is_active: true,
     refresh_token_encrypted: { [Op.ne]: null },
     token_expires_at: { [Op.lt]: expiresBefore },
 });
@@ -46,6 +45,18 @@ export const lockExpiring = async (mpUserId: string, expiresBefore: Date, transa
     });
 };
 
+// Bloquea las credenciales de una cuenta en todas sus sucursales.
+export const lockByMpUserId = async (mpUserId: string, transaction: Transaction) => {
+    return MercadoPagoCredential.findAll({ where: { mp_user_id: mpUserId }, lock: transaction.LOCK.UPDATE, transaction });
+};
+
+// Bloquea las credenciales de cualquier ambiente que vencen antes de la fecha.
+export const lockExpired = async (expiresBefore: Date, transaction: Transaction) => {
+    return MercadoPagoCredential.findAll({
+        where: { token_expires_at: { [Op.lt]: expiresBefore } }, lock: transaction.LOCK.UPDATE, transaction,
+    });
+};
+
 export const create = async (data: CreationAttributes<MercadoPagoCredential>, transaction?: Transaction) => {
     return MercadoPagoCredential.create(data, { transaction });
 };
@@ -70,6 +81,10 @@ export const updateByMpUserId = async (
 
 export const remove = async (credential: MercadoPagoCredential, transaction?: Transaction) => {
     return credential.destroy({ transaction });
+};
+
+export const removeByIds = async (credentialIds: number[], transaction: Transaction) => {
+    await MercadoPagoCredential.destroy({ where: { credential_id: { [Op.in]: credentialIds } }, transaction });
 };
 
 export const removeBySucursalIds = async (sucursalIds: number[], transaction: Transaction) => {

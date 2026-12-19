@@ -17,8 +17,8 @@ export const connectMercadoPago = async (req: Request, res: Response) => {
 };
 
 export const getMercadoPagoStatus = async (req: Request, res: Response) => {
-    const { credential, connected } = await MercadoPagoConnectionService.getStatus(String(req.params.sucursalPublicId), req.user!);
-    return ApiResponse.ok(res, toMercadoPagoStatusDto(credential, connected), 'Estado de Mercado Pago obtenido');
+    const credential = await MercadoPagoConnectionService.getStatus(String(req.params.sucursalPublicId), req.user!);
+    return ApiResponse.ok(res, toMercadoPagoStatusDto(credential), 'Estado de Mercado Pago obtenido');
 };
 
 export const disconnectMercadoPago = async (req: Request, res: Response) => {

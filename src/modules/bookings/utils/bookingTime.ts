@@ -1,9 +1,14 @@
 import { BadRequestError } from '../../../shared/errors/CustomErrors';
+import { DAYS_OF_WEEK } from '../../companys/interfaces/hour.interface';
+import type { DayOfWeek } from '../../companys/interfaces/hour.interface';
 
 export const toMinutes = (time: string): number => {
     const [hours, minutes] = time.split(':').map(Number);
     return hours * 60 + minutes;
 };
+
+// 'YYYY-MM-DD' → día de la semana del horario (MONDAY…SUNDAY).
+export const toDayOfWeek = (date: string): DayOfWeek => DAYS_OF_WEEK[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7];
 
 const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
 

@@ -93,7 +93,7 @@ export interface SubscriptionPaymentLinkPayload extends SubscriptionNoticePayloa
     expiresInDays: number;
 }
 
-// Cuenta de Mercado Pago que dejó de autorizar el cobro — branchNames son las sucursales afectadas.
+// Cuenta de Mercado Pago desconectada por perder la autorización o vencer — branchNames son las sucursales afectadas.
 export interface MercadoPagoReconnectPayload {
     ownerId: number;
     ownerEmail: string;

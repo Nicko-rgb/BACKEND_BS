@@ -6,6 +6,7 @@ import type { ManualPaymentAccountInput } from '../interfaces/paymentConfig.inte
 import sequelize from '../../../config/db';
 import { BadRequestError, NotFoundError } from '../../../shared/errors/CustomErrors';
 import { resolveSucursalForUser } from './entityResolver.service';
+import { isCashType, isMercadoPagoType } from '../utils/paymentMethod';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 
 // Cuentas manuales: siempre se resuelven dentro de la sucursal autorizada.
@@ -17,10 +18,10 @@ const resolveManualPayment = async (publicId: string, typeId: number, user: Auth
     if (type.country_id != null && Number(type.country_id) !== Number(sucursal.country_id)) {
         throw new BadRequestError('El tipo de pago no corresponde al país de la sucursal');
     }
-    if (type.code.trim().toUpperCase() === 'CASH' || type.category === 'efectivo') {
+    if (isCashType(type)) {
         throw new BadRequestError('Efectivo no requiere una cuenta de pago');
     }
-    if (type.provider?.trim().toLowerCase() === 'mercado pago') {
+    if (isMercadoPagoType(type)) {
         throw new BadRequestError('Este tipo de pago se configura mediante las credenciales de Mercado Pago');
     }
     return { sucursal, type };
@@ -50,7 +51,6 @@ export const saveManualAccount = async (
             account_number: data.account_number,
             account_alias: data.account_alias || null,
             bank_name: data.bank_name || null,
-            is_active: true,
         };
         if (file && data.remove_qr) throw new BadRequestError('No se puede subir y eliminar el QR a la vez');
         return await sequelize.transaction(async (transaction) => {

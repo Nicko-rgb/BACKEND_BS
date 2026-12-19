@@ -4,16 +4,19 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import * as BookingRepository from '../repository/bookingAdmin.repository';
 import * as PaymentRepository from '../repository/paymentBooking.repository';
+import * as RecursosBookingRepository from '../repository/recursosBooking.repository';
+import * as SpaceRepository from '../../companys/repository/space.repository';
 import * as HourRepository from '../../companys/repository/hour.repository';
 import * as ConfigurationRepository from '../../companys/repository/sucursalConfig.repository';
 import { resolveSpaceByIdForUser, resolveSpaceForUser } from '../../companys/service/entityResolver.service';
 import * as UserManageBookingService from '../../users/service/userManageBooking.service';
-import { DAYS_OF_WEEK } from '../../companys/interfaces/hour.interface';
 import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import type { CreateManualBookingInput, ListSpaceBookingsQuery, PaymentConcept, RegisterBookingPaymentInput } from '../interfaces/booking.interface';
+import type { OccupancyQuery } from '../interfaces/recursosBooking.interface';
 import type { PaymentBooking } from '../database/models';
 import type { PaymentType } from '../../system/database/models';
-import { assertFutureBooking, assertOpenSchedule, toMinutes } from '../utils/bookingTime';
+import { assertFutureBooking, assertOpenSchedule, toDayOfWeek, toMinutes } from '../utils/bookingTime';
+import { emitToSpaceDate, toBookingSlot } from '../utils/bookingSocket';
 import { fromCents, planCollection, planInitialPayments, summarizePayments, toCents } from '../utils/bookingPayments';
 
 /** Cobrar dinero (adelanto, total o saldo) exige confirmar pagos; system.full_access lo cubre. */
@@ -74,7 +77,7 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
     // Valida el adelanto antes de tocar la BD.
     const paymentPlan = planInitialPayments(data.payment_status, data.total_amount, data.deposit_amount);
 
-    return await sequelize.transaction(async (transaction) => {
+    const created = await sequelize.transaction(async (transaction) => {
         // Serializa las altas manuales del espacio y sus cambios de horario.
         const space = await resolveSpaceForUser(spacePublicId, user, transaction);
         const sucursal = await BookingRepository.findSucursal(space.sucursal_id, transaction);
@@ -92,8 +95,7 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
             || start < toMinutes(config.opening_time) || end > (toMinutes(config.closing_time) || 1440)) {
             throw new BadRequestError('La reserva está fuera del horario configurado de la sucursal');
         }
-        const dayIndex = (new Date(`${data.booking_date}T00:00:00Z`).getUTCDay() + 6) % 7;
-        const hours = await HourRepository.findBySpaceAndDay(space.space_id, DAYS_OF_WEEK[dayIndex], transaction);
+        const hours = await HourRepository.findBySpaceAndDay(space.space_id, toDayOfWeek(data.booking_date), transaction);
         assertOpenSchedule(start, end, hours);
 
         // Respeta también la separación configurada entre reservas.
@@ -107,9 +109,6 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
 
         const paymentType = await PaymentRepository.findEnabledType(data.payment_type_id, sucursal.country_id, transaction);
         if (!paymentType) throw new BadRequestError('El tipo de pago no está disponible en el país de la sucursal');
-        // if (!await PaymentRepository.findEnabledConfiguration(space.sucursal_id, data.payment_type_id, transaction)) {
-        //     throw new BadRequestError('El tipo de pago no está habilitado en esta sucursal');
-        // }
 
         const { client } = await UserManageBookingService.createBookingClient(data.client, sucursal.country_id, user, transaction);
         const now = new Date();
@@ -135,6 +134,9 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
 
         return loadBookingDetails(booking.booking_id, transaction);
     });
+
+    emitToSpaceDate(spacePublicId, created.booking_date, 'booking:created', toBookingSlot(created));
+    return created;
 };
 
 /**
@@ -206,4 +208,11 @@ export const registerPayment = async (bookingId: number, data: RegisterBookingPa
 export const listBySpace = async (spacePublicId: string, query: ListSpaceBookingsQuery, user: AuthenticatedUser) => {
     const space = await resolveSpaceForUser(spacePublicId, user);
     return BookingRepository.listBySpace(space.space_id, query);
+};
+
+// Holds activos del espacio entre dos fechas.
+export const listHolds = async (spacePublicId: string, { startDate, endDate }: OccupancyQuery) => {
+    const spaceId = await SpaceRepository.getSpaceIdByPublicId(spacePublicId);
+    if (!spaceId) throw new NotFoundError('Espacio no encontrado');
+    return RecursosBookingRepository.findActiveHolds(spaceId, startDate, endDate);
 };

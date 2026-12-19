@@ -10,7 +10,7 @@ export const findSucursal = (sucursalId: number, transaction?: Transaction) => C
     include: [{ association: 'country' }, { association: 'parentCompany' }], transaction,
 });
 
-const overlapWhere = (date: string, start: string, end: string, buffer: number) => ({
+export const overlapWhere = (date: string, start: string, end: string, buffer: number) => ({
     [Op.or]: overlapWindows(date, start, end, buffer).map((window) => ({
         booking_date: window.date,
         start_time: { [Op.lt]: window.end }, end_time: { [Op.gt]: window.start },
