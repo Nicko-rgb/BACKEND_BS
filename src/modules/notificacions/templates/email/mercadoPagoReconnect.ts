@@ -17,7 +17,7 @@ export const mercadoPagoReconnectTemplate = ({ ownerName, companyName, branchNam
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
             Esto ocurre cuando se retira el permiso desde Mercado Pago o la conexión vence.
-            Estas sucursales no podrán cobrar con Mercado Pago hasta que conectes una cuenta:
+            No podrás cobrar con Yape ni tarjetas hasta que conectes una cuenta en:
             <strong>${branchNames.join(', ')}</strong>.
         </p>
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">

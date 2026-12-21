@@ -1,6 +1,7 @@
 # Conectar Mercado Pago con OAuth
 
-Estado: **implementado** (2026-12-15). Falta la prueba con una cuenta de MP real o de prueba (sección 8).
+Estado: **implementado** (2026-12-15). Conectar y retirar el permiso desde MP se probaron en preproducción (2026-12-19);
+el resto de las pruebas está en la sección 8.
 
 ## 1. Objetivo
 
@@ -43,6 +44,8 @@ MP vuelve al **panel**, no al backend: así el canje viaja con la sesión del us
 - [x] Permisos de la aplicación: lectura, escritura y **acceso offline** (sin él no hay renovación).
 - [x] Dejar PKCE desactivado. Si se activa, sus campos pasan a ser obligatorios y los tipos del SDK 3.1.0 no los incluyen.
 - [ ] Copiar Client ID y Client Secret al `.env` del backend (local: listo; falta el servidor).
+- [x] Webhooks → evento **Vinculación de aplicaciones** (`mp-connect`), con la misma URL de las suscripciones:
+      `https://<backend>/api/v2/saas/webhooks/mercadopago`. Ver qué clave secreta usar en la sección 5.
 
 Variables nuevas (`.env.example` y `REQUIRED_ENV_VARS` en `server.ts`):
 
@@ -66,7 +69,8 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 | `mp_account_name`, `mp_account_email` | Titular y correo de la cuenta (`GET /users/me`) |
 | `token_expires_at` | ahora + `expires_in` segundos |
 | `environment` | `MP_ENV=sandbox` → `SANDBOX`, si no `PRODUCTION` |
-| `is_active` | `false` = hay que reconectar |
+
+**Si la fila existe, la sucursal está conectada.** No hay estado inactivo: ante cualquier problema la fila se elimina y se avisa al dueño.
 
 ## 5. Backend (`BACKEND_BS`)
 
@@ -76,7 +80,7 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 |---|---|
 | `POST /:sucursalPublicId/mercadopago-oauth/authorization` | **Nuevo.** Devuelve `{ authorizationUrl }` |
 | `POST /mercadopago-oauth/connection` | **Nuevo.** Recibe `{ code, state }`, guarda y devuelve `{ tenantId, sucursalPublicId }` |
-| `GET /:sucursalPublicId/mercadopago-credential` | **Cambia.** `{ connected, needsReconnect, environment, account }` |
+| `GET /:sucursalPublicId/mercadopago-credential` | **Cambia.** `{ connected, environment, account }` |
 | `DELETE /:sucursalPublicId/mercadopago-credential` | Igual |
 | `POST /:sucursalPublicId/mercadopago-credential` | **Se elimina** (registro manual de tokens) |
 
@@ -120,8 +124,9 @@ Se reutilizan `FRONT_ADMIN_BOOKING`, `MP_ENV` y `MP_CREDENTIALS_ENCRYPTION_KEY`.
 - Las cuentas conectadas antes de la migración `050` muestran el titular al volver a conectarse.
 
 **Lectura del token para cobrar:** pendiente, va con el plan de cobro (sección 9)
-- Devuelve el token solo si hay credencial activa y no vencida.
-- Si no la hay, lanza `ConflictError`. **Nunca usa `MP_ACCESS_TOKEN`**: enviaría el dinero de la reserva a Booking Sport.
+- Devuelve el token de la credencial de la sucursal.
+- Si MP lo rechaza, desconecta la cuenta y avisa al dueño, igual que el webhook.
+- Si no hay credencial, lanza `ConflictError`. **Nunca usa `MP_ACCESS_TOKEN`**: enviaría el dinero de la reserva a Booking Sport.
 
 **Errores**
 
@@ -139,12 +144,37 @@ Nunca registrar en logs `code`, `state`, tokens ni el Client Secret.
 El access token dura 180 días. Cada renovación devuelve también un `refresh_token` nuevo, que hay que guardar:
 el anterior **sirve una sola vez**.
 
-- Job diario (4:00, Lima) y al arrancar: toma las credenciales `PRODUCTION` activas con `refresh_token` que vencen en menos de 15 días.
+- Job diario (4:00, Lima) y al arrancar: toma las credenciales `PRODUCTION` con `refresh_token` que vencen en menos de 15 días.
 - Agrupa por `mp_user_id`: una sola renovación por cuenta, aplicada a todas sus sucursales.
 - Bloquea las filas durante la renovación, para que dos instancias no renueven a la vez.
-- `invalid_grant` o `unauthorized_client`: `is_active = false` y aviso por correo al dueño (evento nuevo `MERCADO_PAGO_RECONNECT`).
-- Error de configuración propia (Client ID o Secret inválidos): solo log de error, **sin** desactivar cuentas.
+- `invalid_grant` o `unauthorized_client`: elimina la credencial de todas las sucursales con esa cuenta y avisa por correo al dueño (`MERCADO_PAGO_RECONNECT`).
+- Error de configuración propia (Client ID o Secret inválidos): solo log de error, **sin** desconectar cuentas.
 - Sin conexión o 5xx: no cambia nada, se reintenta al día siguiente.
+- Al final elimina, y avisa, las credenciales de cualquier ambiente que vencen en menos de 24 horas. Las `SANDBOX` no se renuevan: terminan aquí.
+
+### Permiso retirado desde Mercado Pago (webhook `mp-connect`)
+
+El dueño puede quitar el permiso desde su cuenta de MP: **Seguridad → Aplicaciones conectadas**. MP avisa al instante:
+
+| `action` | Qué hace el backend |
+|---|---|
+| `application.deauthorized` | Elimina la credencial de todas las sucursales con `mp_user_id` = `user_id` del aviso y envía `MERCADO_PAGO_RECONNECT` al dueño |
+| `application.authorized` | Nada: la conexión se guarda al volver de MP al panel |
+
+Entra por `saasWebhook.service.ts`, que valida la firma, y llama a `removeAccount` en `mercadoPagoConnection.service.ts`.
+
+> **Clave secreta:** MP firma los avisos `mp-connect` con la clave de **Modo productivo**, aunque el backend use credenciales de prueba.
+> Comprobado el 2026-12-19: con la clave de prueba respondía 401 (`SignatureMismatch`) y la credencial no se eliminaba; con la productiva, 200.
+
+`MP_WEBHOOK_SECRET` guarda una sola clave:
+
+| Ambiente | Clave | Consecuencia |
+|---|---|---|
+| Producción | Modo productivo | Una sola clave para todos los avisos |
+| Preproducción, probando suscripciones | Modo de prueba | Los avisos `mp-connect` se rechazan: usar **Desconectar** en el panel |
+| Preproducción, probando `mp-connect` | Modo productivo | Los avisos de suscripciones de prueba se rechazarían; volver a la de prueba al terminar |
+
+Si el aviso no llega o se rechaza, la cuenta se desconecta cuando el job intente renovarla.
 
 ## 6. Panel (`ADMIN_BS`)
 
@@ -152,12 +182,12 @@ el anterior **sirve una sola vez**.
 |---|---|
 | `companys/interfaces/paymentConfig.interface.ts` | Estado de conexión; se eliminan los tipos del formulario de tokens |
 | `companys/service/paymentConfigService.ts` | `getMercadoPagoAuthorizationUrl` y `connectMercadoPago`; se elimina `registerMercadoPago` |
-| `companys/components/MercadoPagoConnection.tsx` | Reemplaza a `MercadoPagoForm.tsx`. Sin campos: **Conectar**, **Reconectar** o **Desconectar** según el estado |
+| `companys/components/MercadoPagoConnection.tsx` | Reemplaza a `MercadoPagoForm.tsx`. Sin campos: **Conectar** o **Desconectar** según el estado |
 | `companys/pages/MercadoPagoCallback.tsx` | **Nueva.** Cargando / error con "Volver a empresas" |
 | `companys/hooks/useMercadoPagoCallback.ts` | **Nuevo.** Lee `code` y `state`, conecta y redirige |
 | `companys/index.routes.tsx` | Ruta `company/payments/mercadopago/callback` |
 | `companys/hooks/usePaymentConfig.ts` | Estado nuevo y preselección de la sucursal de `?branch=` |
-| `companys/pages/PaymentConfig.tsx` | Mostrar "Reconectar" cuando `needsReconnect` |
+| `companys/pages/PaymentConfig.tsx` | "Ver cuenta" si está conectada, "Conectar" si no |
 | `companys/styles/` | Estilos de la página nueva; quitar los del formulario |
 
 Detalles:
@@ -191,8 +221,9 @@ Pendiente, con un **vendedor de prueba de Perú**, en un navegador sin sesión d
 - [ ] Repetir el mismo `code` falla sin dañar la conexión existente.
 - [ ] Dos sucursales con la misma cuenta de MP quedan con los mismos tokens.
 - [ ] Forzar `token_expires_at` a 10 días: el job renueva y guarda ambos tokens.
-- [ ] Un `refresh_token` inválido desactiva la credencial, avisa al dueño y el panel muestra "Reconectar".
-- [ ] MP caído no desactiva ninguna cuenta ni cierra la sesión del panel.
+- [ ] Un `refresh_token` inválido elimina la credencial, avisa al dueño y el panel muestra "Conectar".
+- [ ] MP caído no desconecta ninguna cuenta a más de 24 horas de vencer ni cierra la sesión del panel.
+- [x] Quitar el permiso desde MP elimina la credencial y avisa al dueño (cuenta real, 2026-12-19).
 - [ ] Ninguna respuesta ni log contiene tokens.
 - [x] `npm run typecheck` sin errores.
 
@@ -201,7 +232,7 @@ Pendiente, con un **vendedor de prueba de Perú**, en un navegador sin sesión d
 Este plan deja la cuenta **conectada**, pero todavía no cobra. El portal ya tiene formularios de tarjeta y Yape
 (`CardMPForm`, `YapeMPForm`), pero `BACKEND_BS` aún no tiene el endpoint que cobra la reserva. Ese plan debe cubrir:
 
-- Entregar al portal la `public_key` de la sucursal y cobrar con el token de la sucursal, ambas de la misma cuenta.
+- Cobrar con la `public_key` de la sucursal (ya se entrega en `GET /bookings/sucursals/:publicId/payment-methods`) y con el token de la sucursal, ambas de la misma cuenta.
 - Guardar en el pago el `mp_user_id` que cobró, para reembolsar desde la cuenta correcta si la sucursal cambia de cuenta.
 - Webhook de pagos de reservas, separado del de suscripciones.
 - Reembolsos, contracargos y reservas que vencen sin pago.
@@ -214,7 +245,7 @@ Este plan deja la cuenta **conectada**, pero todavía no cobra. El portal ya tie
 | BOOKING SPORT figura como Checkout API con **Orders**; la guía de Yape y la de marketplace usan `/v1/payments` | Probar el cobro en sandbox **antes** de conectar empresas reales: si hay que cambiar de aplicación, todas deben reconectar |
 | ¿Yape funciona con credenciales obtenidas por OAuth? | Prueba en sandbox, antes del plan de cobro |
 | ¿Se pueden renovar los tokens de prueba (`test_token`)? | Sin confirmar; el job solo renueva cuentas `PRODUCTION` |
-| Aviso cuando el dueño retira la autorización en MP (evento `mp-connect`) | Revisar su formato; mientras tanto se detecta al renovar o cobrar |
+| ¿MP envía `mp-connect` si los tokens se invalidan por cambio de contraseña o por fraude? | Sin confirmar; se detecta al renovar o cobrar |
 
 - `GET /users/me` no figura en la documentación de MP; falta confirmarlo con un token `TEST-` obtenido por OAuth.
 
@@ -222,6 +253,7 @@ Este plan deja la cuenta **conectada**, pero todavía no cobra. El portal ya tie
 
 - [Obtener Access Token](https://www.mercadopago.com.pe/developers/es/docs/security/oauth/creation)
 - [Renovar Access Token](https://www.mercadopago.com.pe/developers/es/docs/security/oauth/renewal)
+- [Gestionar Access Token](https://www.mercadopago.com.pe/developers/es/docs/security/oauth/management)
 - [Buenas prácticas de OAuth](https://www.mercadopago.com.pe/developers/es/docs/security/oauth/best-practices)
 - [Checkout en marketplace](https://www.mercadopago.com.pe/developers/es/docs/checkout-api-payments/how-tos/integrate-marketplace)
 - [Requisitos del split 1:1](https://www.mercadopago.com.pe/developers/es/docs/split-payments/split-1-1/prerequisites)

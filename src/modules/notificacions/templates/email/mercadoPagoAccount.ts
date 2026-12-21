@@ -35,7 +35,7 @@ export const mercadoPagoAccountTemplate = ({
         <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
             ${isConnected
                 ? 'El dinero de las reservas de esta sucursal irá a esta cuenta.'
-                : 'Esta sucursal no podrá cobrar con Mercado Pago hasta que conecte otra cuenta.'}
+                : 'Esta sucursal no podrá cobrar con Yape ni tarjetas hasta que conecte otra cuenta.'}
         </p>
         <table cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 20px;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;">
             ${row('Empresa', companyName)}
