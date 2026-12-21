@@ -13,6 +13,8 @@ import * as Sentry from '@sentry/node';
 import logger from './config/logger';
 import { runWithRequestContext, getCacheEvents } from './shared/utils/requestContext';
 import GlobalErrorHandler from './shared/handlers/GlobalErrorHandler';
+import { ForbiddenError } from './shared/errors/CustomErrors';
+import { isAllowedOrigin } from './config/corsConfig';
 import authRoutes from './modules/auth/routes/index.routes';
 import systemRoutes from './modules/system/routes/index.routes';
 import companysRoutes from './modules/companys/routes/index.routes';
@@ -22,8 +24,6 @@ import bookingsRoutes from './modules/bookings/routes/index.routes';
 
 export function createApp(): Express {
     const app = express();
-    const isDev = process.env.NODE_ENV === 'development';
-    const corsOrigins = (process.env.CORS_ORIGIN as string).split(',').map(origin => origin.trim());
 
     // Confiar en el primer proxy (Nginx) para leer la IP real del cliente ─────────
     app.set('trust proxy', 1);
@@ -39,9 +39,11 @@ export function createApp(): Express {
     // Compresión gzip/deflate — reduce el tamaño de las respuestas JSON hasta un 80%
     app.use(compression({ level: 6, threshold: 1024 }));
 
-    // CORS — múltiples frontends permitidos vía variable de entorno
+    // CORS — solo los orígenes de CORS_ORIGIN; otro origen responde 403
     app.use(cors({
-        origin: isDev ? '*' : corsOrigins,
+        origin: (origin, callback) => isAllowedOrigin(origin)
+            ? callback(null, true)
+            : callback(new ForbiddenError('Origen no permitido por CORS')),
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
         allowedHeaders: ['Content-Type', 'Authorization']
