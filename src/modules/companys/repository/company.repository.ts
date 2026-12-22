@@ -100,6 +100,12 @@ export const findWithBranchesByRootIds = async (rootIds: number[]) => Company.fi
     order: [['name', 'ASC'], ['company_id', 'ASC']],
 });
 
+// Borrado físico de empresas y sucursales.
+export const hardDeleteByIds = async (ids: number[], transaction: Transaction) => {
+    if (ids.length === 0) return;
+    await Company.destroy({ where: { company_id: { [Op.in]: ids } }, force: true, transaction });
+};
+
 // Borrado lógico de empresas y sucursales.
 export const softDeleteByIds = async (ids: number[], transaction: Transaction) => {
     await Company.destroy({ where: { company_id: { [Op.in]: ids } }, transaction });

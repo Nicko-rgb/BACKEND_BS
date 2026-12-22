@@ -147,7 +147,7 @@ const syncPreapproval = async (preapprovalId: string): Promise<void> => {
 
     const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(preapprovalId);
     if (!subscription) {
-        logger.info(`[MP Webhook] Sin suscripción para el preapproval ${preapprovalId} — ignorado`);
+        logger.error(`[MP Webhook] Aviso subscription_preapproval sin suscripción para el preapproval ${preapprovalId} — revisar y usar /sync`);
         return;
     }
 
@@ -185,7 +185,7 @@ const syncRecurringCharge = async (authorizedPaymentId: string): Promise<void> =
 
     const subscription = await SaaSSubscriptionRepository.findByPreapprovalId(charge.preapproval_id);
     if (!subscription) {
-        logger.info(`[MP Webhook] Sin suscripción para el preapproval ${charge.preapproval_id} — ignorado`);
+        logger.error(`[MP Webhook] Cobro ${authorizedPaymentId} (pago "${charge.payment?.status}") sin suscripción para el preapproval ${charge.preapproval_id} — revisar y usar /sync`);
         return;
     }
 

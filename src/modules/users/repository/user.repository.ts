@@ -70,6 +70,12 @@ export const findIdsByTenantId = async (tenantId: string): Promise<number[]> => 
     return users.map((user) => Number(user.user_id));
 };
 
+// Borrado físico de varios usuarios.
+export const hardDeleteByIds = async (userIds: number[], transaction: Transaction) => {
+    if (userIds.length === 0) return;
+    await User.destroy({ where: { user_id: userIds }, force: true, transaction });
+};
+
 // Borrado lógico de varios usuarios.
 export const softDeleteByIds = async (userIds: number[], transaction: Transaction) => {
     if (userIds.length === 0) return;

@@ -5,6 +5,7 @@ import { Server, Socket } from 'socket.io';
 import type { Server as HttpServer } from 'http';
 import chalk from 'chalk';
 import logger from './logger';
+import { isAllowedOrigin } from './corsConfig';
 import { toErrorMessage } from '../shared/errors/errorUtils';
 import { publicIdSchema } from '../shared/dto/publicId.schema';
 
@@ -54,10 +55,12 @@ function safeSocketHandler<T extends unknown[]>(socket: Socket, eventName: strin
 export const initSocket = async (server: HttpServer): Promise<Server> => {
     io = new Server(server, {
         cors: {
-            origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*',
+            origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
             methods: ['GET', 'POST'],
             credentials: true
-        }
+        },
+        // Rechaza la conexión (WebSocket o polling) si el Origin no está en CORS_ORIGIN.
+        allowRequest: (req, callback) => callback(null, isAllowedOrigin(req.headers.origin))
     });
 
     // Redis adapter — necesario para que los eventos de socket se propaguen

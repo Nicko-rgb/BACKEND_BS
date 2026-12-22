@@ -1,4 +1,4 @@
-import { isSandbox, preApprovalRequest } from '../../../config/mercadopago';
+import { PreApproval, client as mpClient, isSandbox, preApprovalRequest } from '../../../config/mercadopago';
 import * as SaaSSubscriptionRepository from '../repository/saasSubscription.repository';
 import { BadRequestError, ServiceUnavailableError } from '../../../shared/errors/CustomErrors';
 import logger from '../../../config/logger';
@@ -122,7 +122,7 @@ export const createPaymentLink = async (subscription: SaaSSubscription, plan: Sa
  * Preapproval autorizado con la tarjeta tokenizada en el checkout: MercadoPago cobra la primera
  * cuota de inmediato y luego cada período. Devuelve el id del Preapproval.
  */
-export const subscribeWithCard = async (subscription: SaaSSubscription, plan: SaaSPlan, payerEmail: string, card: PaymentCardInput, transaction: Transaction): Promise<string> => {
+export const subscribeWithCard = async (subscription: SaaSSubscription, plan: SaaSPlan, payerEmail: string, card: PaymentCardInput): Promise<string> => {
     const body: PreapprovalBody = { ...preapprovalBody(subscription, plan, payerEmail), status: 'authorized', card_token_id: card.cardToken };
     const response = await createPreapproval(subscription, body, 'MercadoPago rechazó la tarjeta. Revisa los datos o usa otra tarjeta.', card.deviceId);
     if (!response?.id) throw new BadRequestError('MercadoPago no confirmó la suscripción.');
@@ -133,6 +133,16 @@ export const subscribeWithCard = async (subscription: SaaSSubscription, plan: Sa
         gateway_card_brand: response.payment_method_id ? String(response.payment_method_id) : card.paymentMethodId,
         gateway_card_type: card.paymentTypeId,
         gateway_card_last_four: card.lastFour,
-    }, transaction);
+    });
     return response.id;
+};
+
+/**
+ * Preapproval creado para la suscripción aunque su respuesta no haya llegado (timeout): se busca entre
+ * los del pagador por `external_reference`. null si MercadoPago no lo tiene.
+ */
+export const findPreapprovalIdByReference = async (subscription: SaaSSubscription, payerEmail: string): Promise<string | null> => {
+    const reference = String(subscription.subscription_id);
+    const response = await new PreApproval(mpClient).search({ options: { payer_email: resolvePayerEmail(payerEmail), limit: 100 } });
+    return response.results?.find((preapproval) => String(preapproval.external_reference) === reference)?.id ?? null;
 };
