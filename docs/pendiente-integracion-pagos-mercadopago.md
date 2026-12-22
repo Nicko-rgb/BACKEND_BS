@@ -25,6 +25,23 @@
 
 Las empresas hermanas se suman a la suscripción existente: no generan link.
 
+## Alta pública con tarjeta (portal de reservas)
+
+`POST /api/v2/saas/checkout` (`checkout.service.ts`), llamado por el Brick del wizard de FRONTEND_BOOKING:
+
+1. Una transacción corta registra el dueño, la empresa en `'P'` y la suscripción `PENDING`, y confirma.
+2. Recién después se crea el Preapproval `authorized` con el `cardToken` del Brick (`subscribeWithCard`).
+3. Si el pago falla por cualquier motivo (tarjeta rechazada, timeout, error de la base), se cancela en
+   MercadoPago el Preapproval que haya alcanzado a crearse —buscado por `external_reference` si su
+   respuesta no llegó— y el tenant se borra físicamente (`purgeUnpaidTenant`): el cliente reintenta
+   desde cero con el mismo correo y documento. Si la verificación o el borrado fallan queda un
+   `logger.error` para revisarlo a mano.
+4. Con el pago aprobado sale `COMPANY_WELCOME` y la empresa se activa con el webhook del primer cobro.
+
+La búsqueda por `external_reference` filtra por `payer_email`: en producción es el correo del dueño
+nuevo; en sandbox es el comprador de prueba compartido, así que puede no encontrarlo si tiene más de
+100 preapprovals.
+
 ## Variables de entorno
 
 - `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`: de prueba o de producción según el ambiente.
@@ -37,8 +54,23 @@ Las empresas hermanas se suman a la suscripción existente: no generan link.
 
 ## Pendiente
 
-- Reenviar el link de pago de una suscripción `PENDING` (y qué hacer si nunca se paga).
-- Cancelar o cambiar de plan desde el panel (`PUT /preapproval/{id}`).
+- Cambiar de plan con la suscripción vigente (`PUT /preapproval/{id}`): no hay endpoint y
+  "Mejorar plan" del panel solo muestra un aviso. Falta definir si el precio nuevo rige desde el
+  próximo cobro o con prorrateo.
+- Empresa que nunca paga: el link vence a los 3 días y el dueño puede pedir otro con "Adquirir plan",
+  pero la empresa queda en `'P'` sin límite (falta definir recordatorio o limpieza).
+- `purchasesInProgress` (`subscription.service.ts`) es un `Set` en memoria: evita dos compras
+  simultáneas solo con una instancia del servidor. Con varios servidores pasar a un candado en la
+  base: columna `purchase_locked_until` en `saas_subscriptions`, tomado con un UPDATE condicional
+  (`WHERE purchase_locked_until IS NULL OR purchase_locked_until < now`, 1 fila afectada = candado),
+  liberado en el `finally` y con vencimiento (~2 min) por si el servidor se cae a mitad. No usar
+  Redis: es opcional (`REDIS_ENABLED`) y sin él el candado no protegería.
+
+Ya hecho: reenviar el link de pago (`POST /saas/subscription/:tenantId/payment-link`), adquirir
+plan sin vigencia (`/purchase`, cancela el preapproval anterior —también el de una suscripción
+suspendida por falta de pago— y genera uno nuevo), cancelar (`/cancel`), reactivar (`/reactivate`),
+cambiar tarjeta (`/card`) y sincronizar a mano (`/sync`, solo system). Un aviso del webhook cuyo
+preapproval no tiene suscripción se registra con `logger.error` y se resuelve con `/sync`.
 
 ## Notas de sandbox (para no perder tiempo la próxima vez)
 

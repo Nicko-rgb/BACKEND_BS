@@ -100,7 +100,7 @@ export const cancelOnGatewayOrThrow = async (subscription: SaaSSubscription) => 
 export const cancelSubscription = async (tenantId: string, user: AuthenticatedUser) => {
     const subscription = await findOwnedSubscription(tenantId, user);
 
-    const isCancelable = ['ACTIVE', 'PAST_DUE'].includes(subscription.status) && !subscription.cancel_at_period_end;
+    const isCancelable = ['ACTIVE', 'PAST_DUE'].includes(subscription.status) && subscription.is_effective && !subscription.cancel_at_period_end;
     if (!isCancelable) throw new ConflictError('No tienes una suscripción activa para cancelar.');
 
     const preapprovalId = subscription.gateway_subscription_id;
@@ -206,7 +206,10 @@ export const resendPaymentLink = async (tenantId: string, user: AuthenticatedUse
     await sendPaymentLink(subscription, await findOwnerNotice(subscription), preapproval.init_point);
 };
 
-// Link anterior que hay que cancelar en MercadoPago; si ya fue pagado nunca se cancela: se sincroniza y corta.
+/**
+ * Preapproval anterior que hay que cancelar en MercadoPago. Si está autorizado se sincroniza primero:
+ * si eso devuelve la vigencia, el pago ya llegó y se corta; si no, se cancela (suspendida por falta de pago).
+ */
 const findPreviousLinkToCancel = async (subscription: SaaSSubscription): Promise<string | null> => {
     const preapprovalId = subscription.gateway_subscription_id;
     if (!preapprovalId) return null;
@@ -216,7 +219,8 @@ const findPreviousLinkToCancel = async (subscription: SaaSSubscription): Promise
     if (preapproval.status === 'cancelled') return null;
     if (preapproval.status === 'authorized') {
         await callGateway('sincronizar', subscriptionId, () => syncSubscription(preapprovalId))();
-        throw new ConflictError(PAYMENT_RECEIVED_MESSAGE);
+        const synced = await SaaSSubscriptionRepository.findWithPlanById(Number(subscriptionId));
+        if (synced?.is_effective) throw new ConflictError(PAYMENT_RECEIVED_MESSAGE);
     }
     return preapprovalId;
 };

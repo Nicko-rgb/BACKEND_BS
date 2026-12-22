@@ -125,6 +125,12 @@ export const unlinkCompany = async (companyId: number, transaction: Transaction)
     await SaaSSubscriptionCompany.destroy({ where: { company_id: companyId }, transaction });
 };
 
+// Borrado físico de la suscripción y sus vínculos con empresas.
+export const hardDeleteById = async (subscriptionId: number, transaction: Transaction) => {
+    await SaaSSubscriptionCompany.destroy({ where: { subscription_id: subscriptionId }, transaction });
+    await SaaSSubscription.destroy({ where: { subscription_id: subscriptionId }, transaction });
+};
+
 export const lockById = async (subscriptionId: number, transaction: Transaction) => {
     return SaaSSubscription.findByPk(subscriptionId, { transaction, lock: transaction.LOCK.UPDATE });
 };

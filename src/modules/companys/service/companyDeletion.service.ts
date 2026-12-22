@@ -54,6 +54,23 @@ export const getDeletionPreview = async (publicId: string, user: AuthenticatedUs
 
 export type CompanyDeletionScope = Awaited<ReturnType<typeof getDeletionPreview>>;
 
+// Borrado físico de un tenant recién registrado cuyo primer pago falló: suscripción, usuarios y empresas.
+export const purgeUnpaidTenant = async (tenantId: string, subscriptionId: number) => {
+    const [userIds, companyIds] = await Promise.all([
+        UserRepository.findIdsByTenantId(tenantId),
+        CompanyRepository.findRootIdsByTenantId(tenantId),
+    ]);
+
+    await sequelize.transaction(async (transaction) => {
+        await SaaSSubscriptionRepository.hardDeleteById(subscriptionId, transaction);
+        await UserCompanyRepository.removeByEntityIds(companyIds, transaction);
+        await UserPermissionRepository.removeAllByUserIds(userIds, transaction);
+        await CompanyRepository.hardDeleteByIds(companyIds, transaction);
+        await UserRepository.hardDeleteByIds(userIds, transaction);
+    });
+    logger.info(`[CompanyDeletion] Tenant ${tenantId} sin pago eliminado físicamente — ${companyIds.length} empresa(s), ${userIds.length} usuario(s)`);
+};
+
 /**
  * Elimina (borrado lógico) la empresa y lo que arrastra. La principal cancela antes la suscripción
  * en MercadoPago y elimina a los usuarios del tenant; una hermana solo sale de la suscripción del grupo.
