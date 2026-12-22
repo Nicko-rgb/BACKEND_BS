@@ -1,50 +1,59 @@
-import type { Booking, PaymentBooking } from '../database/models';
+import type { Booking, PaymentBooking, PaymentMovement } from '../database/models';
 import { summarizePayments } from '../utils/bookingPayments';
+import { toMinutes } from '../utils/bookingTime';
 
-const toPaymentDto = (payment: PaymentBooking) => ({
-    paymentId: payment.payment_id,
-    concept: payment.concept,
-    paymentTypeId: payment.payment_type_id,
-    paymentTypeName: payment.payment_type?.name ?? null,
-    amount: payment.amount,
-    currency: payment.moneda,
-    method: payment.method,
-    status: payment.status,
-    paymentDate: payment.payment_date,
-    createdAt: payment.created_at,
+const toMovementDto = (movement: PaymentMovement) => ({
+    publicId: movement.public_id,
+    concept: movement.concept,
+    paymentTypeId: movement.payment_type_id,
+    paymentTypeName: movement.payment_type?.name ?? null,
+    isOnline: Boolean(movement.payment_gateway),
+    amount: movement.amount,
+    status: movement.status,
+    paymentDate: movement.payment_date,
+    createdAt: movement.created_at,
 });
 
-/**
- * Solo datos de la reserva, contacto y cobros; nunca credenciales ni configuración del proveedor.
- * `paymentSummary` deriva lo cobrado y lo pendiente de `payments` (adelanto, saldo o pago único).
- */
-export const toBookingDto = (booking: Booking) => {
-    const payments = [...(booking.payments ?? [])].sort((a, b) => a.payment_id - b.payment_id);
-    const summary = summarizePayments(booking.total_amount, payments);
+const toPaymentDto = (payment: PaymentBooking) => {
+    const movements = payment.movements ?? [];
+    const { paidAmount, pendingAmount } = summarizePayments(payment.total_amount, movements);
 
     return {
-        bookingId: booking.booking_id,
+        publicId: payment.public_id,
+        receiptNumber: payment.receipt_number,
+        currency: payment.moneda,
+        discountAmount: payment.discount_amount,
+        totalAmount: payment.total_amount,
+        paidAmount,
+        pendingAmount: payment.status === 'CANCELED' ? '0.00' : pendingAmount,
+        status: payment.status,
+        movements: movements.map(toMovementDto),
+    };
+};
+
+/** Reserva con su cliente y su pago; nunca credenciales ni respuestas de la pasarela. */
+export const toBookingDto = (booking: Booking) => {
+    const payment = booking.payment!;
+    const client = payment.user;
+
+    return {
+        publicId: booking.public_id,
         bookingDate: booking.booking_date,
         startTime: booking.start_time.slice(0, 5),
         endTime: booking.end_time.slice(0, 5),
-        durationMinutes: booking.duration_minutes,
+        durationMinutes: toMinutes(booking.end_time) - toMinutes(booking.start_time),
         status: booking.status,
         totalAmount: booking.total_amount,
         notes: booking.notes,
+        cancellationReason: booking.cancellation_reason,
         createdAt: booking.created_at,
-        client: booking.user ? {
-            publicId: booking.user.public_id,
-            firstName: booking.user.first_name,
-            lastName: booking.user.last_name,
-            phone: booking.user.phone ?? null,
-            email: booking.user.email,
+        client: client ? {
+            publicId: client.public_id,
+            firstName: client.first_name,
+            lastName: client.last_name,
+            phone: client.phone ?? null,
+            email: client.email,
         } : null,
-        paymentSummary: {
-            currency: payments[0]?.moneda ?? null,
-            paidAmount: summary.paidAmount,
-            pendingAmount: summary.pendingAmount,
-            status: summary.state,
-        },
-        payments: payments.map(toPaymentDto),
+        payment: toPaymentDto(payment),
     };
 };

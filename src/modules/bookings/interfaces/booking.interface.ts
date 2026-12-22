@@ -7,8 +7,8 @@ export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELED', 'COMPLETED'
 export const PAYABLE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED'] as const;
 
 /**
- * Concepto de cada movimiento de dinero de una reserva (columna VARCHAR
- * `concept` de dsg_bss_payment_booking — esta lista es la fuente de verdad):
+ * Concepto de cada movimiento de dinero de un pago (columna VARCHAR
+ * `concept` de dsg_bss_payment_movement — esta lista es la fuente de verdad):
  *   FULL    → pago único del total.
  *   DEPOSIT → adelanto cobrado antes del saldo.
  *   BALANCE → saldo restante (o una fracción de él).
@@ -25,8 +25,8 @@ export type PaymentConcept = typeof PAYMENT_CONCEPTS[number];
 export const INITIAL_PAYMENT_STATUSES = ['PENDING', 'DEPOSIT', 'PAID'] as const;
 export type InitialPaymentStatus = typeof INITIAL_PAYMENT_STATUSES[number];
 
-/** Estado de cobro de la reserva, derivado de sus pagos (no se persiste). */
-export type BookingPaymentState = 'PENDING' | 'PARTIAL' | 'PAID';
+/** Estado del pago: el cobro según sus movimientos, o CANCELED si se cancelaron todas sus reservas. */
+export type BookingPaymentState = 'PENDING' | 'PARTIAL' | 'PAID' | 'CANCELED';
 
 export interface CreateManualBookingInput {
     client: CreateBookingClientInput;
@@ -34,7 +34,8 @@ export interface CreateManualBookingInput {
     start_time: string;
     end_time: string;
     total_amount: number;
-    payment_type_id: number;
+    /** Solo si se cobró algo (`DEPOSIT` o `PAID`). */
+    payment_type_id?: number;
     payment_status: InitialPaymentStatus;
     /** Solo con `payment_status = DEPOSIT`: mayor a 0 y menor al total. */
     deposit_amount?: number | null;
@@ -45,6 +46,10 @@ export interface CreateManualBookingInput {
 export interface RegisterBookingPaymentInput {
     amount: number;
     payment_type_id: number;
+}
+
+export interface CancelBookingInput {
+    reason?: string | null;
 }
 
 export interface ListSpaceBookingsQuery extends PaginationQuery {

@@ -1,6 +1,6 @@
 import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { Op } from 'sequelize';
-import { PaymentBooking } from '../database/models';
+import { PaymentBooking, PaymentMovement } from '../database/models';
 import { PaymentType } from '../../system/database/models';
 
 export const findEnabledType = (paymentTypeId: number, countryId: number, transaction: Transaction) => PaymentType.findOne({
@@ -12,9 +12,16 @@ export const findEnabledType = (paymentTypeId: number, countryId: number, transa
 
 export const create = (data: CreationAttributes<PaymentBooking>, transaction: Transaction) => PaymentBooking.create(data, { transaction });
 
-// Pagos de una reserva en orden de registro — el llamador ya bloqueó la reserva.
-export const findByBookingId = (bookingId: number, transaction: Transaction) => PaymentBooking.findAll({
-    where: { booking_id: bookingId }, order: [['payment_id', 'ASC']], transaction,
+export const update = (payment: PaymentBooking, data: Partial<InferAttributes<PaymentBooking>>, transaction: Transaction) => payment.update(data, { transaction });
+
+// Bloquea el pago: serializa sus cobros concurrentes.
+export const lockById = (paymentId: number, transaction: Transaction) => PaymentBooking.findByPk(paymentId, {
+    transaction, lock: transaction.LOCK.UPDATE,
 });
 
-export const update = (payment: PaymentBooking, data: Partial<InferAttributes<PaymentBooking>>, transaction: Transaction) => payment.update(data, { transaction });
+export const createMovement = (data: CreationAttributes<PaymentMovement>, transaction: Transaction) => PaymentMovement.create(data, { transaction });
+
+// Movimientos de un pago en orden de registro.
+export const findMovements = (paymentId: number, transaction: Transaction) => PaymentMovement.findAll({
+    where: { payment_id: paymentId }, order: [['movement_id', 'ASC']], transaction,
+});

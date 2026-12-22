@@ -1,48 +1,35 @@
 /**
- * PaymentBooking - Gestión de pagos de reservas
- *
- * Almacena la información de los pagos realizados para las reservas
- * deportivas, incluyendo método de pago, estado y detalles de la transacción.
+ * PaymentBooking - Pago (recibo) de un cliente.
+ * Agrupa una o varias reservas; sus cobros están en PaymentMovement.
  */
 import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOptional, NonAttribute } from 'sequelize';
 import sequelize from '../../../../config/db';
-import type { PaymentType } from '../../../system/database/models';
+import { idPublicId, idReceipt } from '../../../../shared/utils/ids';
+import type { User } from '../../../users/database/models';
+import type { Company } from '../../../companys/database/models';
 import type { Booking } from './Booking';
-import type { PaymentConcept } from '../../interfaces/booking.interface';
-
-type PaymentMethod = 'ONLINE' | 'IN_PERSON';
-type PaymentStatus = 'PENDING' | 'AWAITING_APPROVAL' | 'PAID' | 'FAILED' | 'CANCELED' | 'REFUNDED';
+import type { PaymentMovement } from './PaymentMovement';
+import type { BookingPaymentState } from '../../interfaces/booking.interface';
 
 export class PaymentBooking extends Model<InferAttributes<PaymentBooking>, InferCreationAttributes<PaymentBooking>> {
     declare payment_id: CreationOptional<number>;
-    // Reserva dueña del movimiento — una reserva puede tener varios (adelanto + saldo).
-    declare booking_id: number | null;
-    declare concept: CreationOptional<PaymentConcept>;
-    declare payment_type_id: number;
+    declare public_id: CreationOptional<string>;
+    declare receipt_number: CreationOptional<string>;
     declare tenant_id: string;
-    declare amount: string;
-    declare method: PaymentMethod;
-    declare status: CreationOptional<PaymentStatus>;
-    declare payment_reference: string | null;
-    declare transaction_id: string | null;
-    declare comision_aplicada: CreationOptional<string>;
+    declare sucursal_id: number;
+    declare user_id: number;
+    declare discount_amount: CreationOptional<string>;
+    declare total_amount: string;
     declare moneda: CreationOptional<string>;
-    declare payment_date: Date | null;
-    declare payment_gateway: string | null;
-    declare gateway_response: unknown | null;
-    declare scheduled_payment_date: string | null;
-    declare scheduled_payment_time: string | null;
-    declare contact_phone: string | null;
-    declare payment_proof_url: string | null;
-    declare payment_proof_number: string | null;
-    declare cash_received_at: Date | null;
-    declare cash_received_by: number | null;
-    declare cash_receipt_number: string | null;
+    declare status: CreationOptional<BookingPaymentState>;
     declare user_create: number;
     declare user_update: number | null;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
-    declare payment_type?: NonAttribute<PaymentType>;
+    declare user?: NonAttribute<User>;
+    declare sucursal?: NonAttribute<Company>;
+    declare bookings?: NonAttribute<Booking[]>;
+    declare movements?: NonAttribute<PaymentMovement[]>;
 }
 
 PaymentBooking.init({
@@ -52,61 +39,45 @@ PaymentBooking.init({
         primaryKey: true,
         comment: 'Identificador único del pago'
     },
-    booking_id: {
-        type: DataTypes.BIGINT,
-        allowNull: true,
-        comment: 'Reserva a la que pertenece este movimiento de dinero',
-        references: { model: 'dsg_bss_booking', key: 'booking_id' }
-    },
-    concept: {
-        // VARCHAR: los valores válidos viven en PAYMENT_CONCEPTS (booking.interface.ts)
-        type: DataTypes.STRING(20),
+    public_id: {
+        type: DataTypes.UUID,
         allowNull: false,
-        defaultValue: 'FULL',
-        comment: 'FULL (pago único) | DEPOSIT (adelanto) | BALANCE (saldo)'
+        defaultValue: () => idPublicId(),
+        comment: 'Identificador público único por fila — lo único expuesto en URLs'
     },
-    payment_type_id: {
-        type: DataTypes.BIGINT,
+    receipt_number: {
+        type: DataTypes.STRING(8),
         allowNull: false,
-        comment: 'ID del tipo de pago',
-        references: { model: 'dsg_bss_payment_types', key: 'payment_type_id' }
+        defaultValue: () => idReceipt(),
+        comment: 'Código único del recibo que se entrega al cliente'
     },
     tenant_id: {
         type: DataTypes.UUID,
         allowNull: false,
         comment: 'Identificador del tenant para multi-tenancy'
     },
-    amount: {
-        type: DataTypes.DECIMAL(10, 2),
+    sucursal_id: {
+        type: DataTypes.BIGINT,
         allowNull: false,
-        comment: 'Monto del pago'
+        comment: 'Sucursal que cobra',
+        references: { model: 'dsg_bss_company', key: 'company_id' }
     },
-    method: {
-        type: DataTypes.ENUM('ONLINE', 'IN_PERSON'),
+    user_id: {
+        type: DataTypes.BIGINT,
         allowNull: false,
-        comment: 'Método de pago'
+        comment: 'Cliente que paga',
+        references: { model: 'dsg_bss_user', key: 'user_id' }
     },
-    status: {
-        type: DataTypes.ENUM('PENDING', 'AWAITING_APPROVAL', 'PAID', 'FAILED', 'CANCELED', 'REFUNDED'),
-        allowNull: false,
-        defaultValue: 'PENDING',
-        comment: 'Estado del pago'
-    },
-    payment_reference: {
-        type: DataTypes.STRING(255),
-        allowNull: true,
-        comment: 'Referencia externa del pago'
-    },
-    transaction_id: {
-        type: DataTypes.STRING(255),
-        allowNull: true,
-        comment: 'ID de transacción del gateway de pago'
-    },
-    comision_aplicada: {
+    discount_amount: {
         type: DataTypes.DECIMAL(10, 2),
         allowNull: false,
         defaultValue: 0.00,
-        comment: 'Comisión aplicada al pago'
+        comment: 'Descuento o promoción aplicada al pago'
+    },
+    total_amount: {
+        type: DataTypes.DECIMAL(10, 2),
+        allowNull: false,
+        comment: 'Total a pagar: suma de las reservas menos el descuento'
     },
     moneda: {
         type: DataTypes.STRING(3),
@@ -114,64 +85,11 @@ PaymentBooking.init({
         defaultValue: 'PEN',
         comment: 'Código de moneda (ISO 4217)'
     },
-    payment_date: {
-        type: DataTypes.DATE,
-        allowNull: true,
-        comment: 'Fecha en que se completó el pago'
-    },
-    payment_gateway: {
-        type: DataTypes.STRING(50),
-        allowNull: true,
-        comment: 'Gateway de pago utilizado (stripe, paypal, mercadopago, etc.)'
-    },
-    gateway_response: {
-        type: DataTypes.JSONB,
-        allowNull: true,
-        comment: 'Respuesta completa del gateway de pago'
-    },
-    // ── Campos exclusivos de pago en efectivo presencial ──────────
-    scheduled_payment_date: {
-        type: DataTypes.DATEONLY,
-        allowNull: true,
-        comment: 'Fecha comprometida por el cliente para ir a pagar en efectivo (YYYY-MM-DD)'
-    },
-    scheduled_payment_time: {
-        type: DataTypes.STRING(30),
-        allowNull: true,
-        comment: 'Franja horaria preferida para ir a pagar (ej: "10:00 AM - 12:00 PM")'
-    },
-    contact_phone: {
-        type: DataTypes.STRING(20),
-        allowNull: true,
-        comment: 'Teléfono de contacto del cliente para recordatorios del pago en efectivo'
-    },
-    // ── Comprobante de pago (Yape / Plin / Bank Transfer) ─────────
-    payment_proof_url: {
-        type: DataTypes.STRING(500),
-        allowNull: true,
-        comment: 'URL de la imagen del comprobante de pago subida por el cliente'
-    },
-    payment_proof_number: {
-        type: DataTypes.STRING(50),
-        allowNull: true,
-        comment: 'Número de comprobante de pago (Yape / Plin / Bank Transfer)'
-    },
-    // ── Confirmación por el admin/staff ───────────────────────────
-    cash_received_at: {
-        type: DataTypes.DATE,
-        allowNull: true,
-        comment: 'Timestamp exacto en que el admin/staff recibió el dinero físicamente'
-    },
-    cash_received_by: {
-        type: DataTypes.BIGINT,
-        allowNull: true,
-        comment: 'user_id del empleado/admin que recibió el efectivo',
-        references: { model: 'dsg_bss_user', key: 'user_id' }
-    },
-    cash_receipt_number: {
-        type: DataTypes.STRING(50),
-        allowNull: true,
-        comment: 'Número de comprobante/recibo físico entregado al cliente'
+    status: {
+        type: DataTypes.ENUM('PENDING', 'PARTIAL', 'PAID', 'CANCELED'),
+        allowNull: false,
+        defaultValue: 'PENDING',
+        comment: 'Estado de cobro según sus movimientos'
     },
     user_create: {
         type: DataTypes.BIGINT,
@@ -194,16 +112,23 @@ PaymentBooking.init({
     createdAt: 'created_at',
     updatedAt: 'updated_at',
     indexes: [
-        { name: 'idx_payment_type', fields: ['payment_type_id'] },
-        { name: 'idx_payment_status', fields: ['status'] },
-        { name: 'idx_payment_date', fields: ['payment_date'] },
-        { name: 'idx_payment_tenant', fields: ['tenant_id'] },
-        { name: 'idx_payment_booking_booking', fields: ['booking_id'] }
+        { name: 'unique_payment_public_id', unique: true, fields: ['public_id'] },
+        { name: 'unique_payment_receipt_number', unique: true, fields: ['receipt_number'] },
+        { name: 'idx_payment_user', fields: ['user_id'] },
+        { name: 'idx_payment_tenant_status', fields: ['tenant_id', 'status'] },
+        { name: 'idx_payment_sucursal_created', fields: ['sucursal_id', 'created_at'] }
     ],
-    comment: 'Tabla de pagos de reservas'
+    comment: 'Pagos (recibos) de los clientes'
 });
 
-export function associatePaymentBooking(models: { PaymentType: typeof PaymentType; Booking: typeof Booking }): void {
+export function associatePaymentBooking(models: {
+    User: typeof User;
+    Company: typeof Company;
+    Booking: typeof Booking;
+    PaymentMovement: typeof PaymentMovement;
+}): void {
+    PaymentBooking.belongsTo(models.User, { foreignKey: 'user_id', as: 'user' });
+    PaymentBooking.belongsTo(models.Company, { foreignKey: 'sucursal_id', as: 'sucursal' });
     PaymentBooking.hasMany(models.Booking, { foreignKey: 'payment_id', as: 'bookings' });
-    PaymentBooking.belongsTo(models.PaymentType, { foreignKey: 'payment_type_id', as: 'payment_type' });
+    PaymentBooking.hasMany(models.PaymentMovement, { foreignKey: 'payment_id', as: 'movements' });
 }

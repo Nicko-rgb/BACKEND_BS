@@ -10,8 +10,8 @@
  *   (48 bits) + 74 bits aleatorios → IDs ordenados por tiempo (inserts
  *   secuenciales, índices B-tree compactos). Formato:
  *   xxxxxxxx-xxxx-7xxx-yxxx-xxxxxxxxxxxx (versión 7, variante RFC 4122).
- * - `idBooking()`: reservado — códigos cortos únicos para reservas (se define
- *   cuando se construya ese flujo).
+ * - `idReceipt()`: código corto del recibo de pago (receipt_number): 8 caracteres
+ *   en mayúsculas, sin los que se confunden al leerlos (0/O, 1/I/L).
  */
 import crypto from 'crypto';
 
@@ -34,5 +34,11 @@ export const idPublicId = (): string => {
     const hex = bytes.toString('hex');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
+
+const RECEIPT_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const RECEIPT_LENGTH = 8;
+
+export const idReceipt = (): string =>
+    Array.from({ length: RECEIPT_LENGTH }, () => RECEIPT_ALPHABET[crypto.randomInt(RECEIPT_ALPHABET.length)]).join('');
 
 export default idPublicId;

@@ -1,9 +1,9 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { createManualBookingSchema, listSpaceBookingsSchema, registerBookingPaymentSchema } from '../dto/booking.schema';
+import { cancelBookingSchema, createManualBookingSchema, listSpaceBookingsSchema, registerBookingPaymentSchema } from '../dto/booking.schema';
 import { occupancySchema } from '../dto/recursosBooking.schema';
-import { create, listBySpace, listHolds, registerPayment } from '../controllers/bookingAdmin.controller';
+import { cancel, confirm, create, listBySpace, listHolds, registerPayment } from '../controllers/bookingAdmin.controller';
 
 const router = createRouter();
 
@@ -17,14 +17,38 @@ router.post('/spaces/:spacePublicId',
 );
 
 /**
- * @route POST /api/v2/bookings/admin/bookings/:bookingId/payments
+ * @route POST /api/v2/bookings/admin/bookings/:bookingPublicId/payments
  * @desc  Registra un cobro de la reserva (ej. el saldo al llegar a la cancha), total o parcial
  * @access payment.confirmed, sobre reservas de espacios dentro del alcance del usuario
  */
-router.post('/bookings/:bookingId/payments',
+router.post('/bookings/:bookingPublicId/payments',
     resolveAuthorization('payment.confirmed'),
+    validatePublicId('bookingPublicId'),
     validateDTO(registerBookingPaymentSchema),
     registerPayment
+);
+
+/**
+ * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/confirm
+ * @desc  Confirma una reserva pendiente; se mantiene aunque falte pagar. Emite 'booking:updated'
+ * @access booking.confirm, sobre reservas de espacios dentro del alcance del usuario
+ */
+router.patch('/bookings/:bookingPublicId/confirm',
+    resolveAuthorization('booking.confirm'),
+    validatePublicId('bookingPublicId'),
+    confirm
+);
+
+/**
+ * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/cancel
+ * @desc  Cancela una reserva pendiente o confirmada y libera su horario. Emite 'booking:released'
+ * @access booking.cancel, sobre reservas de espacios dentro del alcance del usuario
+ */
+router.patch('/bookings/:bookingPublicId/cancel',
+    resolveAuthorization('booking.cancel'),
+    validatePublicId('bookingPublicId'),
+    validateDTO(cancelBookingSchema),
+    cancel
 );
 
 router.get('/spaces/:spacePublicId',

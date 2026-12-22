@@ -43,10 +43,14 @@ export const createManualBookingSchema = Joi.object({
     start_time: startTimeSchema.required(),
     end_time: endTimeSchema.required(),
     total_amount: amountSchema('El precio total').required(),
-    payment_type_id: paymentTypeIdSchema.required(),
     // PENDING: nada cobrado · DEPOSIT: adelanto cobrado · PAID: total cobrado.
     payment_status: Joi.string().valid(...INITIAL_PAYMENT_STATUSES).default('PENDING').messages({
         'any.only': 'El estado del pago debe ser PENDING, DEPOSIT o PAID',
+    }),
+    payment_type_id: Joi.when('payment_status', {
+        is: 'PENDING',
+        then: Joi.forbidden().messages({ 'any.unknown': 'El tipo de pago solo se envía cuando se cobró dinero' }),
+        otherwise: paymentTypeIdSchema.required(),
     }),
     deposit_amount: Joi.when('payment_status', {
         is: 'DEPOSIT',
@@ -68,6 +72,10 @@ export const createManualBookingSchema = Joi.object({
 export const registerBookingPaymentSchema = Joi.object({
     amount: amountSchema('El monto').required(),
     payment_type_id: paymentTypeIdSchema.required(),
+});
+
+export const cancelBookingSchema = Joi.object({
+    reason: Joi.string().trim().max(500).allow('', null),
 });
 
 export const listSpaceBookingsSchema = paginationQuerySchema.keys({

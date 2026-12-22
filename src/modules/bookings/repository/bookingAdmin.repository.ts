@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { literal, Op } from 'sequelize';
 import type { CreationAttributes, InferAttributes, Transaction, WhereOptions } from 'sequelize';
 import { Booking, BookingHold } from '../database/models';
 import { Company } from '../../companys/database/models';
@@ -33,29 +33,58 @@ export const findActiveHold = (spaceId: number, date: string, start: string, end
 
 export const create = (data: CreationAttributes<Booking>, transaction: Transaction) => Booking.create(data, { transaction });
 
-export const update = (booking: Booking, data: Partial<InferAttributes<Booking>>, transaction: Transaction) => booking.update(data, { transaction });
-
-// Bloquea la reserva: serializa los cobros concurrentes de la misma reserva.
-export const lockById = (bookingId: number, transaction: Transaction) => Booking.findByPk(bookingId, {
-    transaction, lock: transaction.LOCK.UPDATE,
+export const findByPublicId = (publicId: string, transaction: Transaction) => Booking.findOne({
+    where: { public_id: publicId }, transaction,
 });
 
-const USER_ATTRIBUTES = ['public_id', 'first_name', 'last_name', 'email', 'phone'];
-const PAYMENT_ATTRIBUTES = ['payment_id', 'booking_id', 'concept', 'payment_type_id', 'amount', 'method', 'status', 'moneda', 'payment_date', 'created_at'];
+export const update = (booking: Booking, data: Partial<InferAttributes<Booking>>, transaction: Transaction) => booking.update(data, { transaction });
 
-// `separate`: los pagos (hasMany) se cargan en una consulta aparte, compatible con limit/offset.
-const paymentsInclude = {
-    association: 'payments',
-    attributes: PAYMENT_ATTRIBUTES,
-    separate: true,
-    order: [['payment_id', 'ASC']] as [string, string][],
-    include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
+export const confirmPendingByPaymentId = (paymentId: number, userId: number, transaction: Transaction) => Booking.update(
+    { status: 'CONFIRMED', user_update: userId },
+    { where: { payment_id: paymentId, status: 'PENDING' }, transaction },
+);
+
+// Reservas pendientes o confirmadas que le quedan a un pago.
+export const countActiveByPaymentId = (paymentId: number, transaction: Transaction) => Booking.count({
+    where: { payment_id: paymentId, status: { [Op.in]: ['PENDING', 'CONFIRMED'] } }, transaction,
+});
+
+/** Reservas PENDING sin cobros ni comprobantes por aprobar que ya pasaron su inicio más la tolerancia, en la hora del país. */
+export const findUnattended = (graceMinutes: number) => Booking.findAll({
+    where: {
+        status: 'PENDING',
+        [Op.and]: [
+            literal(`("Booking"."booking_date" + "Booking"."start_time") AT TIME ZONE "space->sucursal->country"."time_zone" <= NOW() - INTERVAL '${Number(graceMinutes)} minutes'`),
+            literal(`NOT EXISTS (SELECT 1 FROM dsg_bss_payment_movement m WHERE m.payment_id = "Booking"."payment_id" AND m.status IN ('AWAITING_APPROVAL', 'PAID'))`),
+        ],
+    },
+    include: [{
+        association: 'space', attributes: ['public_id'], required: true,
+        include: [{
+            association: 'sucursal', attributes: ['company_id'], required: true,
+            include: [{ association: 'country', attributes: ['time_zone'], required: true }],
+        }],
+    }],
+});
+
+// `separate`: los movimientos (hasMany) se cargan en una consulta aparte, compatible con limit/offset.
+const paymentInclude = {
+    association: 'payment',
+    include: [
+        { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
+        {
+            association: 'movements',
+            attributes: ['movement_id', 'public_id', 'payment_id', 'concept', 'payment_type_id', 'amount', 'status', 'payment_date', 'payment_gateway', 'created_at'],
+            separate: true,
+            order: [['movement_id', 'ASC']] as [string, string][],
+            include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
+        },
+    ],
 };
 
-// Reserva con su cliente y todos sus pagos — la forma que consume toBookingDto.
+// Reserva con su pago, cliente y movimientos — la forma que consume toBookingDto.
 export const findByIdWithDetails = (bookingId: number, transaction?: Transaction) => Booking.findByPk(bookingId, {
-    include: [{ association: 'user', attributes: USER_ATTRIBUTES }, paymentsInclude],
-    transaction,
+    include: [paymentInclude], transaction,
 });
 
 export const listBySpace = (spaceId: number, query: ListSpaceBookingsQuery) => {
@@ -66,10 +95,7 @@ export const listBySpace = (spaceId: number, query: ListSpaceBookingsQuery) => {
     };
     return Booking.findAndCountAll({
         where,
-        include: [
-            { association: 'user', attributes: USER_ATTRIBUTES },
-            paymentsInclude,
-        ],
+        include: [paymentInclude],
         order: [['booking_date', 'ASC'], ['start_time', 'ASC'], ['booking_id', 'ASC']],
         distinct: true,
         ...toSequelizePagination(query),

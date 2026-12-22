@@ -6,7 +6,7 @@ import { countReferences } from '../../../shared/utils/checkReferences';
 import type { PaginationQuery } from '../../../shared/types/pagination';
 
 // Tablas que referencian a un tipo de pago.
-const REFERENCE_CHECKS = [{ table: 'dsg_bss_payment_booking', column: 'payment_type_id' }];
+const REFERENCE_CHECKS = [{ table: 'dsg_bss_payment_movement', column: 'payment_type_id' }];
 
 // Todos los tipos de pago (habilitados e inhabilitados), paginado — listado de administración.
 export const findAll = async (pagination: PaginationQuery) => {
