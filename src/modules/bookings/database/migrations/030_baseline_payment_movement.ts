@@ -38,12 +38,7 @@ const migration: MigrationFile = {
                 onUpdate: 'CASCADE',
                 onDelete: 'RESTRICT'
             },
-            concept: {
-                type: DataTypes.STRING(20),
-                allowNull: false,
-                defaultValue: 'FULL',
-                comment: 'FULL (pago único) | DEPOSIT (adelanto) | BALANCE (saldo)'
-            },
+            channel: { type: DataTypes.STRING(20), allowNull: false, comment: 'Canal del cobro: ONLINE (portal) | PRESENCIAL (sucursal)' },
             amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
             status: {
                 type: DataTypes.ENUM('AWAITING_APPROVAL', 'PAID', 'FAILED', 'CANCELED', 'REFUNDED'),

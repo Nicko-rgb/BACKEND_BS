@@ -1,9 +1,7 @@
 import type { Request, Response } from 'express';
 import ApiResponse from '../../../shared/utils/ApiResponse';
-import { toPaginationMeta } from '../../../shared/utils/paginate';
 import * as BookingAdminService from '../service/bookingAdmin.service';
-import { toBookingDto } from '../dto/booking.dto';
-import { toHoldSlot } from '../utils/bookingSocket';
+import { toAdminOccupancyDto, toBookingDto } from '../dto/booking.dto';
 
 export const create = async (req: Request, res: Response) => {
     const booking = await BookingAdminService.create(String(req.params.spacePublicId), req.validatedData, req.user!);
@@ -15,24 +13,17 @@ export const registerPayment = async (req: Request, res: Response) => {
     return ApiResponse.created(res, toBookingDto(booking), 'Pago registrado exitosamente');
 };
 
-export const confirm = async (req: Request, res: Response) => {
-    const booking = await BookingAdminService.confirm(String(req.params.bookingPublicId), req.user!);
-    return ApiResponse.ok(res, toBookingDto(booking), 'Reserva confirmada exitosamente');
+export const updateStatus = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.updateStatus(String(req.params.bookingPublicId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), booking.status === 'REJECTED' ? 'Reserva rechazada exitosamente' : 'Reserva confirmada exitosamente');
 };
 
-export const cancel = async (req: Request, res: Response) => {
-    const booking = await BookingAdminService.cancel(String(req.params.bookingPublicId), req.validatedData, req.user!);
-    return ApiResponse.ok(res, toBookingDto(booking), 'Reserva cancelada exitosamente');
+export const getDetail = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.getDetail(String(req.params.bookingPublicId), req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), 'Reserva obtenida exitosamente');
 };
 
-export const listBySpace = async (req: Request, res: Response) => {
-    const { rows, count } = await BookingAdminService.listBySpace(String(req.params.spacePublicId), req.validatedQuery, req.user!);
-    return ApiResponse.ok(res, rows.map(toBookingDto), 'Reservas obtenidas exitosamente', 200, {
-        pagination: toPaginationMeta(count, req.validatedQuery),
-    });
-};
-
-export const listHolds = async (req: Request, res: Response) => {
-    const holds = await BookingAdminService.listHolds(String(req.params.spacePublicId), req.validatedQuery);
-    return ApiResponse.ok(res, holds.map(toHoldSlot), 'Holds obtenidos exitosamente');
+export const getSpaceOccupancy = async (req: Request, res: Response) => {
+    const occupancy = await BookingAdminService.getSpaceOccupancy(String(req.params.spacePublicId), req.validatedQuery, req.user!);
+    return ApiResponse.ok(res, toAdminOccupancyDto(occupancy), 'Ocupación obtenida');
 };

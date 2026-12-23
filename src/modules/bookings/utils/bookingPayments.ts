@@ -3,19 +3,18 @@
  * Saldo pendiente = total_amount - suma(movimientos PAID).
  */
 import { BadRequestError } from '../../../shared/errors/CustomErrors';
-import type { BookingPaymentState, InitialPaymentStatus, PaymentConcept } from '../interfaces/booking.interface';
+import type { BookingPaymentState, InitialPaymentStatus } from '../interfaces/booking.interface';
 
 export const toCents = (amount: number | string): number => Math.round(Number(amount) * 100);
 export const fromCents = (cents: number): string => (cents / 100).toFixed(2);
 
 export interface CollectionPlan {
-    concept: PaymentConcept;
     cents: number;
     /** Estado del pago después del cobro. */
     state: BookingPaymentState;
 }
 
-/** Cobro aplicado sobre el saldo pendiente: FULL paga todo de una vez, DEPOSIT es el primer cobro parcial y BALANCE los siguientes. */
+// Cobro total o parcial aplicado sobre el saldo pendiente.
 export const planCollection = (totalCents: number, paidCents: number, amountCents: number): CollectionPlan => {
     const pendingCents = totalCents - paidCents;
     if (pendingCents <= 0) throw new BadRequestError('La reserva no tiene saldo pendiente');
@@ -23,9 +22,7 @@ export const planCollection = (totalCents: number, paidCents: number, amountCent
     if (amountCents > pendingCents) {
         throw new BadRequestError(`El monto supera el saldo pendiente (${fromCents(pendingCents)})`);
     }
-    const settles = amountCents === pendingCents;
-    const concept = paidCents > 0 ? 'BALANCE' : settles ? 'FULL' : 'DEPOSIT';
-    return { concept, cents: amountCents, state: settles ? 'PAID' : 'PARTIAL' };
+    return { cents: amountCents, state: amountCents === pendingCents ? 'PAID' : 'PARTIAL' };
 };
 
 /** Cobro con el que nace una reserva manual; null si no se cobró nada. */
@@ -63,4 +60,17 @@ export const summarizePayments = (totalAmount: string | number, payments: Paymen
         .reduce((sum, payment) => sum + toCents(payment.amount), 0);
     const pending = Math.max(0, total - paid);
     return { paidAmount: fromCents(paid), pendingAmount: fromCents(pending) };
+};
+
+/** Total y estado del pago al liberar una de sus reservas; sin reservas vigentes queda CANCELED. */
+export const planRelease = (
+    paymentTotal: string | number,
+    bookingTotal: string | number,
+    movements: PaymentLike[],
+    hasActiveBookings: boolean,
+): { totalAmount: string; status: BookingPaymentState } => {
+    const totalCents = Math.max(0, toCents(paymentTotal) - toCents(bookingTotal));
+    const paidCents = toCents(summarizePayments(paymentTotal, movements).paidAmount);
+    const collected = paidCents === 0 ? 'PENDING' : paidCents >= totalCents ? 'PAID' : 'PARTIAL';
+    return { totalAmount: fromCents(totalCents), status: hasActiveBookings ? collected : 'CANCELED' };
 };

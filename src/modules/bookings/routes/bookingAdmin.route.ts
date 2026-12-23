@@ -1,14 +1,17 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { cancelBookingSchema, createManualBookingSchema, listSpaceBookingsSchema, registerBookingPaymentSchema } from '../dto/booking.schema';
+import { createManualBookingSchema, registerBookingPaymentSchema, updateBookingStatusSchema } from '../dto/booking.schema';
 import { occupancySchema } from '../dto/recursosBooking.schema';
-import { cancel, confirm, create, listBySpace, listHolds, registerPayment } from '../controllers/bookingAdmin.controller';
+import { create, getDetail, getSpaceOccupancy, registerPayment, updateStatus } from '../controllers/bookingAdmin.controller';
 
 const router = createRouter();
 
-// La ruta exige el permiso de acción; el service solo valida que el espacio
-// pertenezca a una sucursal dentro del alcance del usuario.
+/**
+ * @route POST /api/v2/bookings/admin/spaces/:publicId
+ * @desc Crea una reservas manual desde admin app
+ * @access usuarios admin 'booking.create', 'payment.create'
+ */
 router.post('/spaces/:spacePublicId',
     resolveAuthorization('booking.create', 'payment.create'),
     validatePublicId('spacePublicId'),
@@ -29,45 +32,39 @@ router.post('/bookings/:bookingPublicId/payments',
 );
 
 /**
- * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/confirm
- * @desc  Confirma una reserva pendiente; se mantiene aunque falte pagar. Emite 'booking:updated'
- * @access booking.confirm, sobre reservas de espacios dentro del alcance del usuario
+ * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/status
+ * @desc  Confirma o rechaza una reserva; al rechazarla libera su horario y resta su precio del pago.
+ *        Emite 'booking:updated' o 'booking:released'
+ * @access booking.confirm para CONFIRMED, booking.cancel para REJECTED, dentro del alcance del usuario
  */
-router.patch('/bookings/:bookingPublicId/confirm',
-    resolveAuthorization('booking.confirm'),
+router.patch('/bookings/:bookingPublicId/status',
+    resolveAuthorization('booking.confirm', 'booking.cancel'),
     validatePublicId('bookingPublicId'),
-    confirm
+    validateDTO(updateBookingStatusSchema),
+    updateStatus
 );
 
 /**
- * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/cancel
- * @desc  Cancela una reserva pendiente o confirmada y libera su horario. Emite 'booking:released'
- * @access booking.cancel, sobre reservas de espacios dentro del alcance del usuario
+ * @route GET /api/v2/bookings/admin/bookings/:bookingPublicId
+ * @desc  Detalle de una reserva con su cliente y su pago: todas las reservas que incluye y sus movimientos
+ * @access booking.view, sobre reservas de espacios dentro del alcance del usuario
  */
-router.patch('/bookings/:bookingPublicId/cancel',
-    resolveAuthorization('booking.cancel'),
-    validatePublicId('bookingPublicId'),
-    validateDTO(cancelBookingSchema),
-    cancel
-);
-
-router.get('/spaces/:spacePublicId',
+router.get('/bookings/:bookingPublicId',
     resolveAuthorization('booking.view'),
-    validatePublicId('spacePublicId'),
-    validateQuery(listSpaceBookingsSchema),
-    listBySpace
+    validatePublicId('bookingPublicId'),
+    getDetail
 );
 
 /**
- * @route GET /api/v2/bookings/admin/spaces/:spacePublicId/holds?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
- * @desc  Holds activos del espacio entre dos fechas, sin datos del cliente
- * @access booking.view
+ * @route GET /api/v2/bookings/admin/spaces/:spacePublicId/occupancy?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
+ * @desc  Franjas ocupadas del espacio en el rango — reservas vigentes con cliente, estado, precio y moneda, y holds activos
+ * @access booking.view, sobre espacios dentro del alcance del usuario
  */
-router.get('/spaces/:spacePublicId/holds',
+router.get('/spaces/:spacePublicId/occupancy',
     resolveAuthorization('booking.view'),
     validatePublicId('spacePublicId'),
     validateQuery(occupancySchema),
-    listHolds
+    getSpaceOccupancy
 );
 
 export default router;

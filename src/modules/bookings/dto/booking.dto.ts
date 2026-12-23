@@ -1,17 +1,27 @@
-import type { Booking, PaymentBooking, PaymentMovement } from '../database/models';
+import type { Booking, BookingHold, PaymentBooking, PaymentMovement } from '../database/models';
 import { summarizePayments } from '../utils/bookingPayments';
+import { toBookingSlot, toHoldSlot } from '../utils/bookingSocket';
 import { toMinutes } from '../utils/bookingTime';
 
 const toMovementDto = (movement: PaymentMovement) => ({
     publicId: movement.public_id,
-    concept: movement.concept,
     paymentTypeId: movement.payment_type_id,
     paymentTypeName: movement.payment_type?.name ?? null,
-    isOnline: Boolean(movement.payment_gateway),
+    channel: movement.channel,
     amount: movement.amount,
     status: movement.status,
     paymentDate: movement.payment_date,
     createdAt: movement.created_at,
+});
+
+// Reserva incluida en un pago.
+const toPaymentBookingDto = (booking: Booking) => ({
+    publicId: booking.public_id,
+    bookingDate: booking.booking_date,
+    startTime: booking.start_time.slice(0, 5),
+    endTime: booking.end_time.slice(0, 5),
+    status: booking.status,
+    totalAmount: booking.total_amount,
 });
 
 const toPaymentDto = (payment: PaymentBooking) => {
@@ -27,9 +37,23 @@ const toPaymentDto = (payment: PaymentBooking) => {
         paidAmount,
         pendingAmount: payment.status === 'CANCELED' ? '0.00' : pendingAmount,
         status: payment.status,
+        bookings: (payment.bookings ?? []).map(toPaymentBookingDto),
         movements: movements.map(toMovementDto),
     };
 };
+
+/** Franjas ocupadas del calendario admin ordenadas por fecha y hora; los holds van sin datos de reserva. */
+export const toAdminOccupancyDto = ({ bookings, holds }: { bookings: Booking[]; holds: BookingHold[] }) => [
+    ...bookings.map((booking) => ({
+        ...toBookingSlot(booking), type: 'BOOKING', expiresAt: null,
+        publicId: booking.public_id,
+        clientName: [booking.payment?.user?.first_name, booking.payment?.user?.last_name].filter(Boolean).join(' ') || null,
+        status: booking.status,
+        price: booking.total_amount,
+        currency: booking.payment?.moneda ?? null,
+    })),
+    ...holds.map((hold) => ({ ...toHoldSlot(hold), type: 'HOLD', publicId: null, clientName: null, status: null, price: null, currency: null })),
+].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 
 /** Reserva con su cliente y su pago; nunca credenciales ni respuestas de la pasarela. */
 export const toBookingDto = (booking: Booking) => {

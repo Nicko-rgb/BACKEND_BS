@@ -7,7 +7,7 @@ import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { PaymentType } from '../../../system/database/models';
 import type { PaymentBooking } from './PaymentBooking';
-import type { PaymentConcept } from '../../interfaces/booking.interface';
+import type { PaymentChannel } from '../../interfaces/booking.interface';
 
 type MovementStatus = 'AWAITING_APPROVAL' | 'PAID' | 'FAILED' | 'CANCELED' | 'REFUNDED';
 
@@ -16,7 +16,7 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare public_id: CreationOptional<string>;
     declare payment_id: number;
     declare payment_type_id: number;
-    declare concept: CreationOptional<PaymentConcept>;
+    declare channel: PaymentChannel;
     declare amount: string;
     declare status: MovementStatus;
     declare payment_date: Date | null;
@@ -59,12 +59,11 @@ PaymentMovement.init({
         comment: 'ID del tipo de pago',
         references: { model: 'dsg_bss_payment_types', key: 'payment_type_id' }
     },
-    concept: {
-        // VARCHAR: los valores válidos viven en PAYMENT_CONCEPTS (booking.interface.ts)
+    channel: {
+        // VARCHAR: los valores válidos viven en PAYMENT_CHANNELS (booking.interface.ts)
         type: DataTypes.STRING(20),
         allowNull: false,
-        defaultValue: 'FULL',
-        comment: 'FULL (pago único) | DEPOSIT (adelanto) | BALANCE (saldo)'
+        comment: 'Canal del cobro: ONLINE | PRESENCIAL'
     },
     amount: {
         type: DataTypes.DECIMAL(10, 2),

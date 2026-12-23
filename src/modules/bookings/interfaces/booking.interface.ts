@@ -1,20 +1,14 @@
-import type { PaginationQuery } from '../../../shared/types/pagination';
 import type { CreateBookingClientInput } from '../../users/interfaces/userManageBooking.interface';
-
-export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'] as const;
 
 /** Reservas que todavía admiten cobros: las vigentes, nunca las cerradas o anuladas. */
 export const PAYABLE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED'] as const;
 
-/**
- * Concepto de cada movimiento de dinero de un pago (columna VARCHAR
- * `concept` de dsg_bss_payment_movement — esta lista es la fuente de verdad):
- *   FULL    → pago único del total.
- *   DEPOSIT → adelanto cobrado antes del saldo.
- *   BALANCE → saldo restante (o una fracción de él).
- */
-export const PAYMENT_CONCEPTS = ['FULL', 'DEPOSIT', 'BALANCE'] as const;
-export type PaymentConcept = typeof PAYMENT_CONCEPTS[number];
+/** Estados que asigna un administrador; CANCELED queda para el cliente y la liberación automática. */
+export const ADMIN_BOOKING_STATUSES = ['CONFIRMED', 'REJECTED'] as const;
+
+/** Canal por el que entró un cobro, independiente del tipo de pago: portal o sucursal. */
+export const PAYMENT_CHANNELS = ['ONLINE', 'PRESENCIAL'] as const;
+export type PaymentChannel = typeof PAYMENT_CHANNELS[number];
 
 /**
  * Cómo llega el pago al registrar la reserva manual:
@@ -36,6 +30,8 @@ export interface CreateManualBookingInput {
     total_amount: number;
     /** Solo si se cobró algo (`DEPOSIT` o `PAID`). */
     payment_type_id?: number;
+    /** Solo si se cobró algo (`DEPOSIT` o `PAID`). */
+    channel?: PaymentChannel;
     payment_status: InitialPaymentStatus;
     /** Solo con `payment_status = DEPOSIT`: mayor a 0 y menor al total. */
     deposit_amount?: number | null;
@@ -46,14 +42,10 @@ export interface CreateManualBookingInput {
 export interface RegisterBookingPaymentInput {
     amount: number;
     payment_type_id: number;
+    channel: PaymentChannel;
 }
 
-export interface CancelBookingInput {
+export interface UpdateBookingStatusInput {
+    status: typeof ADMIN_BOOKING_STATUSES[number];
     reason?: string | null;
-}
-
-export interface ListSpaceBookingsQuery extends PaginationQuery {
-    start_date: string;
-    end_date: string;
-    status?: typeof BOOKING_STATUSES[number];
 }

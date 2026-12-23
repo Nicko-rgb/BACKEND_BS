@@ -5,25 +5,24 @@ import type { AuthenticatedUser } from '../../../shared/types/auth';
 import * as BookingRepository from '../repository/bookingAdmin.repository';
 import * as PaymentRepository from '../repository/paymentBooking.repository';
 import * as RecursosBookingRepository from '../repository/recursosBooking.repository';
-import * as SpaceRepository from '../../companys/repository/space.repository';
 import * as HourRepository from '../../companys/repository/hour.repository';
 import * as ConfigurationRepository from '../../companys/repository/sucursalConfig.repository';
 import { resolveSpaceByIdForUser, resolveSpaceForUser } from '../../companys/service/entityResolver.service';
 import * as UserManageBookingService from '../../users/service/userManageBooking.service';
 import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
-import type { CancelBookingInput, CreateManualBookingInput, ListSpaceBookingsQuery, RegisterBookingPaymentInput } from '../interfaces/booking.interface';
+import type { CreateManualBookingInput, RegisterBookingPaymentInput, PaymentChannel, UpdateBookingStatusInput } from '../interfaces/booking.interface';
 import type { Booking, PaymentBooking } from '../database/models';
 import type { OccupancyQuery } from '../interfaces/recursosBooking.interface';
 import { assertFutureBooking, assertOpenSchedule, toDayOfWeek, toMinutes } from '../utils/bookingTime';
 import { emitToSpaceDate, toBookingSlot } from '../utils/bookingSocket';
-import { fromCents, planCollection, planInitialCollection, summarizePayments, toCents } from '../utils/bookingPayments';
+import { fromCents, planCollection, planInitialCollection, planRelease, summarizePayments, toCents } from '../utils/bookingPayments';
 import type { CollectionPlan } from '../utils/bookingPayments';
 
 const NO_SHOW_REASON = 'Liberada automáticamente: el cliente no llegó a tiempo';
 
-/** Cobrar dinero (adelanto, total o saldo) exige confirmar pagos; system.full_access lo cubre. */
-const canConfirmPayments = (user: AuthenticatedUser): boolean =>
-    user.permissions.includes('system.full_access') || user.permissions.includes('payment.confirmed');
+// system.full_access cubre cualquier permiso.
+const hasPermission = (user: AuthenticatedUser, permission: string): boolean =>
+    user.permissions.includes('system.full_access') || user.permissions.includes(permission);
 
 // Tipo de pago habilitado en el país de la sucursal.
 const findPaymentType = async (paymentTypeId: number, countryId: number, transaction: Transaction) => {
@@ -32,10 +31,10 @@ const findPaymentType = async (paymentTypeId: number, countryId: number, transac
     return paymentType;
 };
 
-// Registra el dinero recibido en persona por el usuario.
-const collect = (paymentId: number, paymentTypeId: number, { concept, cents }: CollectionPlan, user: AuthenticatedUser, transaction: Transaction) =>
+// Registra el dinero recibido por el usuario.
+const collect = (paymentId: number, paymentTypeId: number, channel: PaymentChannel, { cents }: CollectionPlan, user: AuthenticatedUser, transaction: Transaction) =>
     PaymentRepository.createMovement({
-        payment_id: paymentId, payment_type_id: paymentTypeId, concept,
+        payment_id: paymentId, payment_type_id: paymentTypeId, channel,
         amount: fromCents(cents), status: 'PAID', payment_date: new Date(),
         received_by: user.user_id, user_create: user.user_id,
     }, transaction);
@@ -58,12 +57,15 @@ const lockBooking = async (bookingPublicId: string, user: AuthenticatedUser, tra
     return { booking, space, payment };
 };
 
-// Cancela la reserva y, si era la última activa, también su pago; los cobros se conservan.
-const cancelLocked = async (booking: Booking, payment: PaymentBooking, reason: string | null, userId: number | null, transaction: Transaction) => {
-    await BookingRepository.update(booking, { status: 'CANCELED', cancellation_reason: reason, user_update: userId }, transaction);
-    if (await BookingRepository.countActiveByPaymentId(payment.payment_id, transaction) === 0) {
-        await PaymentRepository.update(payment, { status: 'CANCELED', user_update: userId }, transaction);
-    }
+// Libera la reserva y resta su precio del pago; los cobros se conservan.
+const releaseLocked = async (
+    booking: Booking, payment: PaymentBooking, status: 'REJECTED' | 'CANCELED', reason: string | null, userId: number | null, transaction: Transaction,
+) => {
+    await BookingRepository.update(booking, { status, cancellation_reason: reason, user_update: userId }, transaction);
+    const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
+    const activeBookings = await BookingRepository.countActiveByPaymentId(payment.payment_id, transaction);
+    const release = planRelease(payment.total_amount, booking.total_amount, movements, activeBookings > 0);
+    await PaymentRepository.update(payment, { total_amount: release.totalAmount, status: release.status, user_update: userId }, transaction);
 };
 
 /**
@@ -71,7 +73,7 @@ const cancelLocked = async (booking: Booking, payment: PaymentBooking, reason: s
  * Registra un movimiento solo si se cobró dinero (DEPOSIT o PAID), que exige `payment.confirmed`.
  */
 export const create = async (spacePublicId: string, data: CreateManualBookingInput, user: AuthenticatedUser) => {
-    if (data.payment_status !== 'PENDING' && !canConfirmPayments(user)) {
+    if (data.payment_status !== 'PENDING' && !hasPermission(user, 'payment.confirmed')) {
         throw new ForbiddenError('No tienes permiso para registrar pagos recibidos', { required: ['payment.confirmed'] });
     }
     // Valida el adelanto antes de tocar la BD.
@@ -118,7 +120,7 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
 
         if (collection) {
             const paymentType = await findPaymentType(data.payment_type_id!, sucursal.country_id, transaction);
-            await collect(payment.payment_id, paymentType.payment_type_id, collection, user, transaction);
+            await collect(payment.payment_id, paymentType.payment_type_id, data.channel!, collection, user, transaction);
         }
 
         const booking = await BookingRepository.create({
@@ -151,7 +153,7 @@ export const registerPayment = async (bookingPublicId: string, data: RegisterBoo
         const { paidAmount } = summarizePayments(payment.total_amount, movements);
         const collection = planCollection(toCents(payment.total_amount), toCents(paidAmount), toCents(data.amount));
 
-        await collect(payment.payment_id, paymentType.payment_type_id, collection, user, transaction);
+        await collect(payment.payment_id, paymentType.payment_type_id, data.channel, collection, user, transaction);
         await PaymentRepository.update(payment, { status: collection.state, user_update: user.user_id }, transaction);
         await BookingRepository.confirmPendingByPaymentId(payment.payment_id, user.user_id, transaction);
 
@@ -159,34 +161,30 @@ export const registerPayment = async (bookingPublicId: string, data: RegisterBoo
     });
 };
 
-// Confirma una reserva pendiente: se mantiene aunque falte pagar.
-export const confirm = async (bookingPublicId: string, user: AuthenticatedUser) => {
-    const { confirmed, spacePublicId } = await sequelize.transaction(async (transaction) => {
-        const { booking, space } = await lockBooking(bookingPublicId, user, transaction);
-        if (booking.status !== 'PENDING') throw new BadRequestError('Solo se pueden confirmar reservas pendientes');
+// Confirma una reserva pendiente o rechaza una vigente; el rechazo libera su horario.
+export const updateStatus = async (bookingPublicId: string, { status, reason }: UpdateBookingStatusInput, user: AuthenticatedUser) => {
+    const permission = status === 'CONFIRMED' ? 'booking.confirm' : 'booking.cancel';
+    if (!hasPermission(user, permission)) {
+        throw new ForbiddenError('No tienes los permisos necesarios para esta acción', { required: [permission] }, 'PERMISSION_DENIED');
+    }
 
-        await BookingRepository.update(booking, { status: 'CONFIRMED', user_update: user.user_id }, transaction);
-        return { confirmed: await loadBookingDetails(booking.booking_id, transaction), spacePublicId: space.public_id };
-    });
-
-    emitToSpaceDate(spacePublicId, confirmed.booking_date, 'booking:updated', toBookingSlot(confirmed));
-    return confirmed;
-};
-
-// Cancela una reserva pendiente o confirmada y libera su horario.
-export const cancel = async (bookingPublicId: string, { reason }: CancelBookingInput, user: AuthenticatedUser) => {
-    const { canceled, spacePublicId } = await sequelize.transaction(async (transaction) => {
+    const { updated, spacePublicId } = await sequelize.transaction(async (transaction) => {
         const { booking, space, payment } = await lockBooking(bookingPublicId, user, transaction);
-        if (!(PAYABLE_BOOKING_STATUSES as readonly string[]).includes(booking.status)) {
-            throw new BadRequestError('Solo se pueden cancelar reservas pendientes o confirmadas');
-        }
 
-        await cancelLocked(booking, payment, reason?.trim() || null, user.user_id, transaction);
-        return { canceled: await loadBookingDetails(booking.booking_id, transaction), spacePublicId: space.public_id };
+        if (status === 'CONFIRMED') {
+            if (booking.status !== 'PENDING') throw new BadRequestError('Solo se pueden confirmar reservas pendientes');
+            await BookingRepository.update(booking, { status, user_update: user.user_id }, transaction);
+        } else {
+            if (!(PAYABLE_BOOKING_STATUSES as readonly string[]).includes(booking.status)) {
+                throw new BadRequestError('Solo se pueden rechazar reservas pendientes o confirmadas');
+            }
+            await releaseLocked(booking, payment, status, reason?.trim() || null, user.user_id, transaction);
+        }
+        return { updated: await loadBookingDetails(booking.booking_id, transaction), spacePublicId: space.public_id };
     });
 
-    emitToSpaceDate(spacePublicId, canceled.booking_date, 'booking:released', toBookingSlot(canceled));
-    return canceled;
+    emitToSpaceDate(spacePublicId, updated.booking_date, status === 'CONFIRMED' ? 'booking:updated' : 'booking:released', toBookingSlot(updated));
+    return updated;
 };
 
 // Libera las reservas pendientes sin pago cuyo cliente no llegó; devuelve cuántas liberó.
@@ -197,7 +195,7 @@ export const releaseUnattended = async (graceMinutes: number): Promise<number> =
             const payment = await PaymentRepository.lockById(booking.payment_id, transaction);
             const current = await BookingRepository.findByPublicId(booking.public_id, transaction);
             if (!payment || payment.status !== 'PENDING' || current?.status !== 'PENDING') return false;
-            await cancelLocked(current, payment, NO_SHOW_REASON, null, transaction);
+            await releaseLocked(current, payment, 'CANCELED', NO_SHOW_REASON, null, transaction);
             return true;
         });
         if (!canceled) continue;
@@ -207,14 +205,19 @@ export const releaseUnattended = async (graceMinutes: number): Promise<number> =
     return released;
 };
 
-export const listBySpace = async (spacePublicId: string, query: ListSpaceBookingsQuery, user: AuthenticatedUser) => {
-    const space = await resolveSpaceForUser(spacePublicId, user);
-    return BookingRepository.listBySpace(space.space_id, query);
+export const getDetail = async (bookingPublicId: string, user: AuthenticatedUser) => {
+    const booking = await BookingRepository.findByPublicIdWithDetails(bookingPublicId);
+    if (!booking) throw new NotFoundError('Reserva no encontrada');
+    await resolveSpaceByIdForUser(booking.space_id, user);
+    return booking;
 };
 
-// Holds activos del espacio entre dos fechas.
-export const listHolds = async (spacePublicId: string, { startDate, endDate }: OccupancyQuery) => {
-    const spaceId = await SpaceRepository.getSpaceIdByPublicId(spacePublicId);
-    if (!spaceId) throw new NotFoundError('Espacio no encontrado');
-    return RecursosBookingRepository.findActiveHolds(spaceId, startDate, endDate);
+// Reservas vigentes y holds activos del espacio entre dos fechas.
+export const getSpaceOccupancy = async (spacePublicId: string, { startDate, endDate }: OccupancyQuery, user: AuthenticatedUser) => {
+    const space = await resolveSpaceForUser(spacePublicId, user);
+    const [bookings, holds] = await Promise.all([
+        BookingRepository.findOccupancy(space.space_id, startDate, endDate),
+        RecursosBookingRepository.findActiveHolds(space.space_id, startDate, endDate),
+    ]);
+    return { bookings, holds };
 };

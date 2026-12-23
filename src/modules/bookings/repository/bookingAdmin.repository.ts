@@ -1,9 +1,8 @@
 import { literal, Op } from 'sequelize';
-import type { CreationAttributes, InferAttributes, Transaction, WhereOptions } from 'sequelize';
+import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { Booking, BookingHold } from '../database/models';
 import { Company } from '../../companys/database/models';
-import type { ListSpaceBookingsQuery } from '../interfaces/booking.interface';
-import { toSequelizePagination } from '../../../shared/utils/paginate';
+import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import { overlapWindows } from '../utils/bookingTime';
 
 export const findSucursal = (sucursalId: number, transaction?: Transaction) => Company.findByPk(sucursalId, {
@@ -67,40 +66,50 @@ export const findUnattended = (graceMinutes: number) => Booking.findAll({
     }],
 });
 
-// `separate`: los movimientos (hasMany) se cargan en una consulta aparte, compatible con limit/offset.
+// Pago con su cliente, reservas y movimientos; `separate` carga cada lista en su propia consulta.
 const paymentInclude = {
     association: 'payment',
     include: [
         { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
         {
             association: 'movements',
-            attributes: ['movement_id', 'public_id', 'payment_id', 'concept', 'payment_type_id', 'amount', 'status', 'payment_date', 'payment_gateway', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']] as [string, string][],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
         },
+        {
+            association: 'bookings',
+            attributes: ['booking_id', 'public_id', 'payment_id', 'booking_date', 'start_time', 'end_time', 'status', 'total_amount'],
+            separate: true,
+            order: [['booking_date', 'ASC'], ['start_time', 'ASC'], ['booking_id', 'ASC']] as [string, string][],
+        },
     ],
 };
 
-// Reserva con su pago, cliente y movimientos — la forma que consume toBookingDto.
+// Reserva con su pago, cliente, reservas hermanas y movimientos — la forma que consume toBookingDto.
 export const findByIdWithDetails = (bookingId: number, transaction?: Transaction) => Booking.findByPk(bookingId, {
     include: [paymentInclude], transaction,
 });
 
-export const listBySpace = (spaceId: number, query: ListSpaceBookingsQuery) => {
-    const where: WhereOptions = {
+export const findByPublicIdWithDetails = (publicId: string) => Booking.findOne({
+    where: { public_id: publicId }, include: [paymentInclude],
+});
+
+// Reservas vigentes del espacio entre dos fechas, con el nombre del cliente.
+export const findOccupancy = (spaceId: number, startDate: string, endDate: string) => Booking.findAll({
+    where: {
         space_id: spaceId,
-        booking_date: { [Op.between]: [query.start_date, query.end_date] },
-        ...(query.status ? { status: query.status } : {}),
-    };
-    return Booking.findAndCountAll({
-        where,
-        include: [paymentInclude],
-        order: [['booking_date', 'ASC'], ['start_time', 'ASC'], ['booking_id', 'ASC']],
-        distinct: true,
-        ...toSequelizePagination(query),
-    });
-};
+        booking_date: { [Op.between]: [startDate, endDate] },
+        status: { [Op.in]: [...PAYABLE_BOOKING_STATUSES] },
+    },
+    attributes: ['public_id', 'booking_date', 'start_time', 'end_time', 'status', 'total_amount'],
+    include: [{
+        association: 'payment', attributes: ['payment_id', 'moneda'],
+        include: [{ association: 'user', attributes: ['first_name', 'last_name'] }],
+    }],
+    order: [['booking_date', 'ASC'], ['start_time', 'ASC']],
+});
 
 // Reservas pendientes o confirmadas desde una fecha en los espacios de estas sucursales.
 export const countActiveBySucursalIds = (sucursalIds: number[], fromDate: string) => Booking.count({
