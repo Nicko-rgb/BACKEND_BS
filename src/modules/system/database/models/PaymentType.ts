@@ -131,7 +131,6 @@ PaymentType.init({
     comment: 'Tabla que almacena los tipos de pago disponibles por país'
 });
 
-// TODO: wire PaymentType→PaymentBooking cuando se porte `bookings`.
 export function associatePaymentType(models: { Country: typeof Country }): void {
     PaymentType.belongsTo(models.Country, { foreignKey: 'country_id', as: 'country' });
 }

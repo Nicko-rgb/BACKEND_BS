@@ -26,3 +26,8 @@ export interface OccupancyQuery {
     startDate: string;
     endDate: string;
 }
+
+/** Ocupación del panel: `showAll` incluye también las reservas canceladas y rechazadas. */
+export interface AdminOccupancyQuery extends OccupancyQuery {
+    showAll: boolean;
+}

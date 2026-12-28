@@ -122,7 +122,7 @@ export const findPublishedSpace = async (spacePublicId: string) => Space.findOne
                 [Op.and]: sequelize.literal(publishedSucursalSql('"sucursal"."company_id"')),
             },
             include: [
-                { association: 'country', attributes: ['iso_currency', 'currency', 'currency_simbol', 'time_zone'] },
+                { association: 'country', attributes: ['country_id', 'iso_currency', 'currency', 'currency_simbol', 'time_zone'] },
                 { association: 'sucursalConfiguration', attributes: ['opening_time', 'closing_time'] },
             ],
         },

@@ -1,17 +1,7 @@
 import type { Request, Response } from 'express';
 import ApiResponse from '../../../shared/utils/ApiResponse';
-import { toPaginationMeta } from '../../../shared/utils/paginate';
 import * as BookingAdminService from '../service/bookingAdmin.service';
-import { toBookingDto } from '../dto/booking.dto';
-import { toHoldSlot } from '../utils/bookingSocket';
-import { NotFoundError } from '../../../shared/errors/CustomErrors';
-
-// :bookingId de la ruta como entero positivo — cualquier otro valor es una reserva inexistente.
-const parseBookingId = (value: string): number => {
-    const id = Number(value);
-    if (!/^\d+$/.test(value) || !Number.isSafeInteger(id) || id <= 0) throw new NotFoundError('Reserva no encontrada');
-    return id;
-};
+import { toAdminOccupancyDto, toBookingDto, toTicketDto } from '../dto/booking.dto';
 
 export const create = async (req: Request, res: Response) => {
     const booking = await BookingAdminService.create(String(req.params.spacePublicId), req.validatedData, req.user!);
@@ -19,18 +9,49 @@ export const create = async (req: Request, res: Response) => {
 };
 
 export const registerPayment = async (req: Request, res: Response) => {
-    const booking = await BookingAdminService.registerPayment(parseBookingId(String(req.params.bookingId)), req.validatedData, req.user!);
+    const booking = await BookingAdminService.registerPayment(String(req.params.bookingPublicId), req.validatedData, req.user!);
     return ApiResponse.created(res, toBookingDto(booking), 'Pago registrado exitosamente');
 };
 
-export const listBySpace = async (req: Request, res: Response) => {
-    const { rows, count } = await BookingAdminService.listBySpace(String(req.params.spacePublicId), req.validatedQuery, req.user!);
-    return ApiResponse.ok(res, rows.map(toBookingDto), 'Reservas obtenidas exitosamente', 200, {
-        pagination: toPaginationMeta(count, req.validatedQuery),
-    });
+const STATUS_MESSAGES = {
+    CONFIRMED: 'Reserva confirmada exitosamente',
+    COMPLETED: 'Reserva marcada como completada',
+    NO_SHOW: 'Reserva marcada como no asistida',
+    REJECTED: 'Reserva rechazada exitosamente',
+} as const;
+
+export const updateStatus = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.updateStatus(String(req.params.bookingPublicId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), STATUS_MESSAGES[req.validatedData.status as keyof typeof STATUS_MESSAGES]);
 };
 
-export const listHolds = async (req: Request, res: Response) => {
-    const holds = await BookingAdminService.listHolds(String(req.params.spacePublicId), req.validatedQuery);
-    return ApiResponse.ok(res, holds.map(toHoldSlot), 'Holds obtenidos exitosamente');
+export const reschedule = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.reschedule(String(req.params.bookingPublicId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), 'Reserva reprogramada exitosamente');
+};
+
+const MOVEMENT_STATUS_MESSAGES = {
+    PAID: 'Pago aprobado exitosamente',
+    FAILED: 'Comprobante rechazado exitosamente',
+    REFUNDED: 'Pago reembolsado exitosamente',
+} as const;
+
+export const updateMovementStatus = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.updateMovementStatus(String(req.params.movementPublicId), req.validatedData, req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), MOVEMENT_STATUS_MESSAGES[req.validatedData.status as keyof typeof MOVEMENT_STATUS_MESSAGES]);
+};
+
+export const getDetail = async (req: Request, res: Response) => {
+    const booking = await BookingAdminService.getDetail(String(req.params.bookingPublicId), req.user!);
+    return ApiResponse.ok(res, toBookingDto(booking), 'Reserva obtenida exitosamente');
+};
+
+export const getTicket = async (req: Request, res: Response) => {
+    const payment = await BookingAdminService.getTicket(String(req.params.receiptNumber), req.user!);
+    return ApiResponse.ok(res, toTicketDto(payment), 'Ticket obtenido exitosamente');
+};
+
+export const getSpaceOccupancy = async (req: Request, res: Response) => {
+    const occupancy = await BookingAdminService.getSpaceOccupancy(String(req.params.spacePublicId), req.validatedQuery, req.user!);
+    return ApiResponse.ok(res, toAdminOccupancyDto(occupancy), 'Ocupación obtenida');
 };

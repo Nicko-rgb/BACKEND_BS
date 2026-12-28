@@ -5,16 +5,18 @@
  * acá sin problema porque ninguno de ellos importa `bookings` de vuelta.
  */
 import { User } from '../../../users/database/models';
-import { Space, Rating } from '../../../companys/database/models';
+import { Company, Space, Rating } from '../../../companys/database/models';
 import { PaymentType } from '../../../system/database/models';
 import { Booking, associateBooking } from './Booking';
 import { PaymentBooking, associatePaymentBooking } from './PaymentBooking';
+import { PaymentMovement, associatePaymentMovement } from './PaymentMovement';
 import { BookingHold } from './BookingHold';
 
-export { Booking, PaymentBooking, BookingHold };
+export { Booking, PaymentBooking, PaymentMovement, BookingHold };
 
-associateBooking({ User, Space, PaymentBooking, Rating });
-associatePaymentBooking({ PaymentType, Booking });
+associateBooking({ Space, PaymentBooking, Rating });
+associatePaymentBooking({ User, Company, Booking, PaymentMovement });
+associatePaymentMovement({ PaymentBooking, PaymentType });
 
 // Lado inverso de asociaciones definidas en `companys` — se wirea acá y no
 // allá porque `companys` no puede importar `bookings` sin crear una

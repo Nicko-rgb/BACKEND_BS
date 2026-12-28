@@ -1,20 +1,37 @@
-import type { PaginationQuery } from '../../../shared/types/pagination';
 import type { CreateBookingClientInput } from '../../users/interfaces/userManageBooking.interface';
 
-export const BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'] as const;
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELED' | 'COMPLETED' | 'NO_SHOW' | 'REJECTED';
 
-/** Reservas que todavía admiten cobros: las vigentes, nunca las cerradas o anuladas. */
-export const PAYABLE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED'] as const;
+/** Vigentes: todavía se pueden rechazar. */
+export const ACTIVE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'RESCHEDULED'] as const;
 
-/**
- * Concepto de cada movimiento de dinero de una reserva (columna VARCHAR
- * `concept` de dsg_bss_payment_booking — esta lista es la fuente de verdad):
- *   FULL    → pago único del total.
- *   DEPOSIT → adelanto cobrado antes del saldo.
- *   BALANCE → saldo restante (o una fracción de él).
- */
-export const PAYMENT_CONCEPTS = ['FULL', 'DEPOSIT', 'BALANCE'] as const;
-export type PaymentConcept = typeof PAYMENT_CONCEPTS[number];
+/** Conservan su horario y su precio en el pago. */
+export const OCCUPYING_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETED', 'NO_SHOW'] as const;
+
+/** Admiten cobros: las vigentes y las completadas (el saldo puede pagarse al terminar). */
+export const PAYABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETED'] as const;
+
+/** Se pueden reprogramar; salvo la pendiente, pasan a RESCHEDULED. */
+export const RESCHEDULABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'NO_SHOW'] as const;
+
+/** Cerradas: comprometen dinero; lo cobrado del pago debe cubrir su precio. */
+export const CLOSED_BOOKING_STATUSES = ['COMPLETED', 'NO_SHOW', 'RESCHEDULED'] as const;
+
+/** Se pueden marcar como completadas o no asistidas. */
+export const MARKABLE_BOOKING_STATUSES = ['CONFIRMED', 'RESCHEDULED'] as const;
+
+/** Estados que asigna un administrador; CANCELED queda para el cliente y la liberación automática. */
+export const ADMIN_BOOKING_STATUSES = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'REJECTED'] as const;
+export type AdminBookingStatus = typeof ADMIN_BOOKING_STATUSES[number];
+
+export type MovementStatus = 'AWAITING_APPROVAL' | 'PAID' | 'FAILED' | 'CANCELED' | 'REFUNDED';
+
+/** Cambios de un movimiento desde el panel: aprobar (PAID) o rechazar (FAILED) un comprobante, reembolsar (REFUNDED) un cobro. */
+export const ADMIN_MOVEMENT_STATUSES = ['PAID', 'FAILED', 'REFUNDED'] as const;
+
+/** Canal por el que entró un cobro, independiente del tipo de pago: portal o sucursal. */
+export const PAYMENT_CHANNELS = ['ONLINE', 'PRESENCIAL'] as const;
+export type PaymentChannel = typeof PAYMENT_CHANNELS[number];
 
 /**
  * Cómo llega el pago al registrar la reserva manual:
@@ -25,8 +42,8 @@ export type PaymentConcept = typeof PAYMENT_CONCEPTS[number];
 export const INITIAL_PAYMENT_STATUSES = ['PENDING', 'DEPOSIT', 'PAID'] as const;
 export type InitialPaymentStatus = typeof INITIAL_PAYMENT_STATUSES[number];
 
-/** Estado de cobro de la reserva, derivado de sus pagos (no se persiste). */
-export type BookingPaymentState = 'PENDING' | 'PARTIAL' | 'PAID';
+/** Estado del pago: el cobro según sus movimientos, o CANCELED si se cancelaron todas sus reservas. */
+export type BookingPaymentState = 'PENDING' | 'PARTIAL' | 'PAID' | 'CANCELED';
 
 export interface CreateManualBookingInput {
     client: CreateBookingClientInput;
@@ -34,7 +51,10 @@ export interface CreateManualBookingInput {
     start_time: string;
     end_time: string;
     total_amount: number;
-    payment_type_id: number;
+    /** Solo si se cobró algo (`DEPOSIT` o `PAID`). */
+    payment_type_id?: number;
+    /** Solo si se cobró algo (`DEPOSIT` o `PAID`). */
+    channel?: PaymentChannel;
     payment_status: InitialPaymentStatus;
     /** Solo con `payment_status = DEPOSIT`: mayor a 0 y menor al total. */
     deposit_amount?: number | null;
@@ -45,10 +65,22 @@ export interface CreateManualBookingInput {
 export interface RegisterBookingPaymentInput {
     amount: number;
     payment_type_id: number;
+    channel: PaymentChannel;
 }
 
-export interface ListSpaceBookingsQuery extends PaginationQuery {
-    start_date: string;
-    end_date: string;
-    status?: typeof BOOKING_STATUSES[number];
+export interface UpdateBookingStatusInput {
+    status: AdminBookingStatus;
+    reason?: string | null;
+}
+
+export interface UpdateMovementStatusInput {
+    status: typeof ADMIN_MOVEMENT_STATUSES[number];
+    reason?: string | null;
+}
+
+export interface RescheduleBookingInput {
+    booking_date: string;
+    start_time: string;
+    end_time: string;
+    total_amount: number;
 }

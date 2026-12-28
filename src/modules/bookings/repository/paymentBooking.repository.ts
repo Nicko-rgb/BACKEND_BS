@@ -1,6 +1,6 @@
 import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { Op } from 'sequelize';
-import { PaymentBooking } from '../database/models';
+import { PaymentBooking, PaymentMovement } from '../database/models';
 import { PaymentType } from '../../system/database/models';
 
 export const findEnabledType = (paymentTypeId: number, countryId: number, transaction: Transaction) => PaymentType.findOne({
@@ -12,9 +12,51 @@ export const findEnabledType = (paymentTypeId: number, countryId: number, transa
 
 export const create = (data: CreationAttributes<PaymentBooking>, transaction: Transaction) => PaymentBooking.create(data, { transaction });
 
-// Pagos de una reserva en orden de registro — el llamador ya bloqueó la reserva.
-export const findByBookingId = (bookingId: number, transaction: Transaction) => PaymentBooking.findAll({
-    where: { booking_id: bookingId }, order: [['payment_id', 'ASC']], transaction,
+export const update = (payment: PaymentBooking, data: Partial<InferAttributes<PaymentBooking>>, transaction: Transaction) => payment.update(data, { transaction });
+
+// Bloquea el pago: serializa sus cobros concurrentes.
+export const lockById = (paymentId: number, transaction: Transaction) => PaymentBooking.findByPk(paymentId, {
+    transaction, lock: transaction.LOCK.UPDATE,
 });
 
-export const update = (payment: PaymentBooking, data: Partial<InferAttributes<PaymentBooking>>, transaction: Transaction) => payment.update(data, { transaction });
+export const createMovement = (data: CreationAttributes<PaymentMovement>, transaction: Transaction) => PaymentMovement.create(data, { transaction });
+
+export const findMovementByPublicId = (publicId: string, transaction: Transaction) => PaymentMovement.findOne({
+    where: { public_id: publicId }, transaction,
+});
+
+/** Pago por código de recibo con su sucursal y empresa, cliente, reservas con su espacio y solo los movimientos cobrados. */
+export const findTicketByReceipt = (receiptNumber: string) => PaymentBooking.findOne({
+    where: { receipt_number: receiptNumber },
+    include: [
+        {
+            association: 'sucursal', attributes: ['company_id', 'name', 'address', 'phone_cell', 'document'],
+            include: [{ association: 'parentCompany', attributes: ['name', 'document'] }],
+        },
+        { association: 'user', attributes: ['first_name', 'last_name', 'email', 'phone'] },
+        {
+            association: 'bookings',
+            attributes: ['public_id', 'booking_date', 'start_time', 'end_time', 'status', 'total_amount'],
+            separate: true,
+            order: [['booking_date', 'ASC'], ['start_time', 'ASC'], ['booking_id', 'ASC']],
+            include: [{ association: 'space', attributes: ['name'] }],
+        },
+        {
+            association: 'movements',
+            where: { status: 'PAID' },
+            required: false,
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
+            separate: true,
+            order: [['movement_id', 'ASC']],
+            include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
+        },
+    ],
+});
+
+export const updateMovement = (movement: PaymentMovement, data: Partial<InferAttributes<PaymentMovement>>, transaction: Transaction) =>
+    movement.update(data, { transaction });
+
+// Movimientos de un pago en orden de registro.
+export const findMovements = (paymentId: number, transaction: Transaction) => PaymentMovement.findAll({
+    where: { payment_id: paymentId }, order: [['movement_id', 'ASC']], transaction,
+});

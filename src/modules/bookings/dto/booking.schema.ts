@@ -1,6 +1,5 @@
 import Joi from 'joi';
-import { paginationQuerySchema } from '../../../shared/dto/pagination.schema';
-import { BOOKING_STATUSES, INITIAL_PAYMENT_STATUSES } from '../interfaces/booking.interface';
+import { ADMIN_BOOKING_STATUSES, ADMIN_MOVEMENT_STATUSES, INITIAL_PAYMENT_STATUSES, PAYMENT_CHANNELS } from '../interfaces/booking.interface';
 
 // Importe positivo con hasta 2 decimales; `strict` no acepta strings numéricos.
 const amountSchema = (label: string) => Joi.number().positive().max(99999999.99).precision(2).strict().messages({
@@ -18,6 +17,11 @@ const paymentTypeIdSchema = Joi.number().integer().positive().messages({
     'any.required': 'El tipo de pago es requerido',
 });
 
+const channelSchema = Joi.string().valid(...PAYMENT_CHANNELS).messages({
+    'any.only': 'El canal debe ser ONLINE o PRESENCIAL',
+    'any.required': 'El canal es requerido',
+});
+
 // DATEONLY debe seguir siendo string: se valida la fecha sin convertirla a la zona del servidor.
 export const dateSchema = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((value: string, helpers) => {
     const date = new Date(`${value}T00:00:00.000Z`);
@@ -29,6 +33,9 @@ export const dateSchema = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((va
 
 export const startTimeSchema = Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const endTimeSchema = Joi.string().pattern(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/);
+
+// La hora de fin debe ser posterior al inicio; '24:00' cierra el día.
+const TIME_ORDER_MESSAGE = 'La hora de fin debe ser posterior al inicio; usa 24:00 para el fin del día';
 
 export const bookingClientSchema = Joi.object({
     first_name: Joi.string().trim().min(2).max(100).required(),
@@ -43,10 +50,19 @@ export const createManualBookingSchema = Joi.object({
     start_time: startTimeSchema.required(),
     end_time: endTimeSchema.required(),
     total_amount: amountSchema('El precio total').required(),
-    payment_type_id: paymentTypeIdSchema.required(),
     // PENDING: nada cobrado · DEPOSIT: adelanto cobrado · PAID: total cobrado.
     payment_status: Joi.string().valid(...INITIAL_PAYMENT_STATUSES).default('PENDING').messages({
         'any.only': 'El estado del pago debe ser PENDING, DEPOSIT o PAID',
+    }),
+    payment_type_id: Joi.when('payment_status', {
+        is: 'PENDING',
+        then: Joi.forbidden().messages({ 'any.unknown': 'El tipo de pago solo se envía cuando se cobró dinero' }),
+        otherwise: paymentTypeIdSchema.required(),
+    }),
+    channel: Joi.when('payment_status', {
+        is: 'PENDING',
+        then: Joi.forbidden().messages({ 'any.unknown': 'El canal solo se envía cuando se cobró dinero' }),
+        otherwise: channelSchema.required(),
     }),
     deposit_amount: Joi.when('payment_status', {
         is: 'DEPOSIT',
@@ -55,9 +71,7 @@ export const createManualBookingSchema = Joi.object({
     }),
     notes: Joi.string().trim().max(2000).allow('', null),
 }).custom((value, helpers) => {
-    if (value.end_time <= value.start_time) {
-        return helpers.message({ custom: 'La hora de fin debe ser posterior al inicio; usa 24:00 para el fin del día' });
-    }
+    if (value.end_time <= value.start_time) return helpers.message({ custom: TIME_ORDER_MESSAGE });
     if (value.payment_status === 'DEPOSIT' && Math.round(value.deposit_amount * 100) >= Math.round(value.total_amount * 100)) {
         return helpers.message({ custom: 'El adelanto debe ser menor al precio total; si se cobró todo, registra el pago como completo' });
     }
@@ -68,16 +82,44 @@ export const createManualBookingSchema = Joi.object({
 export const registerBookingPaymentSchema = Joi.object({
     amount: amountSchema('El monto').required(),
     payment_type_id: paymentTypeIdSchema.required(),
+    channel: channelSchema.required(),
 });
 
-export const listSpaceBookingsSchema = paginationQuerySchema.keys({
-    start_date: dateSchema.required(),
-    end_date: dateSchema.required(),
-    status: Joi.string().valid(...BOOKING_STATUSES),
-}).custom((value, helpers) => {
-    const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86400000;
-    if (days < 0 || days > 366) {
-        return helpers.message({ custom: 'El rango de fechas debe estar ordenado y no superar 366 días' });
-    }
-    return value;
+/** Cambio de estado por un administrador; el motivo solo aplica al rechazo. */
+export const updateBookingStatusSchema = Joi.object({
+    status: Joi.string().valid(...ADMIN_BOOKING_STATUSES).required().messages({
+        'any.only': 'El estado debe ser CONFIRMED, COMPLETED, NO_SHOW o REJECTED',
+        'any.required': 'El estado es requerido',
+    }),
+    reason: Joi.when('status', {
+        is: 'REJECTED',
+        then: Joi.string().trim().max(500).allow('', null),
+        otherwise: Joi.forbidden().messages({ 'any.unknown': 'El motivo solo se envía al rechazar' }),
+    }),
+});
+
+/** Cambio de estado de un movimiento; el motivo solo aplica al rechazo del comprobante. */
+export const updateMovementStatusSchema = Joi.object({
+    status: Joi.string().valid(...ADMIN_MOVEMENT_STATUSES).required().messages({
+        'any.only': 'El estado debe ser PAID, FAILED o REFUNDED',
+        'any.required': 'El estado es requerido',
+    }),
+    reason: Joi.when('status', {
+        is: 'FAILED',
+        then: Joi.string().trim().max(500).allow('', null),
+        otherwise: Joi.forbidden().messages({ 'any.unknown': 'El motivo solo se envía al rechazar el comprobante' }),
+    }),
+});
+
+/** Fecha, horas y precio con los que queda la reserva; se envían todos, cambien o no. */
+export const rescheduleBookingSchema = Joi.object({
+    booking_date: dateSchema.required().messages({ 'any.required': 'La fecha es requerida' }),
+    start_time: startTimeSchema.required(),
+    end_time: endTimeSchema.required(),
+    total_amount: amountSchema('El precio').required(),
+}).custom((value, helpers) => (value.end_time <= value.start_time ? helpers.message({ custom: TIME_ORDER_MESSAGE }) : value));
+
+// Código de recibo: 8 caracteres del alfabeto de idReceipt (sin 0, 1, I, L, O).
+export const ticketParamsSchema = Joi.object({
+    receiptNumber: Joi.string().pattern(/^[2-9A-HJKMNP-Z]{8}$/).required(),
 });

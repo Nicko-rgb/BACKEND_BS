@@ -20,7 +20,9 @@
      `cancel_at_period_end`, sigue vigente hasta `current_period_end`.
 6. Job nocturno (`subscriptionExpiration.job.ts`) quita la vigencia:
    - `CANCELED`: al terminar el período.
-   - MercadoPago `ACTIVE`/`PAST_DUE`: 10 días después del fin del período (reintentos de MercadoPago).
+   - MercadoPago `ACTIVE`/`PAST_DUE`: 3 días de gracia tras el fin del período (`CHARGE_WINDOW_HOURS = 72`),
+     en los que MercadoPago cobra o reintenta. Debe ser menor que la tolerancia de 7 días de
+     `resolvePeriodEnd` para que un cobro recuperado pague el período desde su fecha programada.
    - Manuales: al terminar el período.
 
 Las empresas hermanas se suman a la suscripción existente: no generan link.
@@ -41,6 +43,29 @@ Las empresas hermanas se suman a la suscripción existente: no generan link.
 La búsqueda por `external_reference` filtra por `payer_email`: en producción es el correo del dueño
 nuevo; en sandbox es el comprador de prueba compartido, así que puede no encontrarlo si tiene más de
 100 preapprovals.
+
+> **Problema conocido:** si MercadoPago alcanza a cobrar la primera cuota pero su respuesta no llega
+> (timeout), el preapproval se cancela y el tenant se borra, pero **ese cobro no se reembolsa**: el
+> cliente queda cobrado y sin cuenta. Es poco probable porque la cancelación ocurre segundos después
+> de crearlo, y el aviso del cobro llega al webhook como `logger.error` ("sin suscripción para el
+> preapproval…") para reembolsarlo a mano desde el panel de MercadoPago.
+>
+> **Parche posible:** reembolsar automáticamente (API de reembolsos de MercadoPago) los cobros
+> aprobados del preapproval al descartar el alta, y en el webhook los cobros aprobados cuyo
+> `external_reference` apunte a una suscripción que ya no existe.
+>
+> **Solución de fondo propuesta:** que el portal solo registre empresa (`'P'`), dueño y suscripción
+> `PENDING`, sin tarjeta, y redirija a ADMIN_APP, donde el dueño ve el estado de su pago y paga con
+> el Brick (endpoint nuevo `POST /saas/subscription/:tenantId/pay-card`, que cancela el link
+> pendiente antes de crear el preapproval) o por link. Como la cuenta ya existe antes de cualquier
+> pago, un timeout no borra nada: se busca el preapproval por `external_reference`, se guarda y el
+> webhook registra el cobro. Se reutilizan el alta del panel, el link y su reenvío, "Adquirir plan",
+> `subscribeWithCard` y el Brick de `UpdateCardModal`. Mientras no pague, `planLimits.service` ya
+> bloquea crear recursos. Falta decidir:
+> - Login al redirigir: login con el correo precargado (simple) o sesión directa con un código de un solo uso.
+> - Conversión: el dueño debería caer directo en la pantalla de pago con el Brick listo.
+> - Empresas que nunca pagan: job que borre físicamente (`purgeUnpaidTenant`) los tenants `'P'` sin
+>   cobros tras N días.
 
 ## Variables de entorno
 

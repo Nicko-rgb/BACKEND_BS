@@ -36,6 +36,8 @@ export interface HoldWindow {
 
 export interface CreateHoldsResult {
     held: BookingHold[];
+    /** Holds previos que se unieron a una franja nueva. */
+    replaced: HoldSlotInput[];
     rejected: (HoldSlotInput & { reason: string })[];
     window: HoldWindow | null;
 }

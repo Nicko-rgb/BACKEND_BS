@@ -108,7 +108,6 @@ export const toSpaceScheduleDto = ({ space, hours }: SpaceSchedule) => {
             sport: space.sportType?.name ?? null,
             minBookingMinutes: space.minimum_booking_minutes,
             maxBookingMinutes: space.maximum_booking_minutes,
-            bufferMinutes: space.booking_buffer_minutes,
         },
         sucursal: {
             publicId: sucursal?.public_id,

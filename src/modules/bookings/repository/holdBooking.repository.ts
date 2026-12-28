@@ -15,21 +15,32 @@ export const findUserActive = (spaceId: number, userId: number, transaction: Tra
     transaction,
 });
 
-// Hold activo de otro usuario que choca con la franja, contando el margen entre reservas.
-export const findOthersOverlap = (spaceId: number, userId: number, date: string, start: string, end: string, buffer: number, transaction: Transaction) => BookingHold.findOne({
+// Hold activo de otro usuario que choca con la franja.
+export const findOthersOverlap = (spaceId: number, userId: number, date: string, start: string, end: string, transaction: Transaction) => BookingHold.findOne({
     where: {
         space_id: spaceId, user_id: { [Op.ne]: userId }, status: 'ACTIVE', expires_at: { [Op.gt]: new Date() },
-        ...overlapWhere(date, start, end, buffer),
+        ...overlapWhere(date, start, end),
     },
     transaction,
 });
 
-// Hold activo propio, distinto de `excludedHoldId`, que se superpone con la franja (sin margen).
-export const findOwnOverlap = (spaceId: number, userId: number, date: string, start: string, end: string, transaction: Transaction, excludedHoldId = 0) => BookingHold.findOne({
+// Hold activo propio, fuera de `excludedIds`, que se superpone con la franja.
+export const findOwnOverlap = (spaceId: number, userId: number, date: string, start: string, end: string, transaction: Transaction, excludedIds: number[] = []) => BookingHold.findOne({
     where: {
-        space_id: spaceId, user_id: userId, status: 'ACTIVE', expires_at: { [Op.gt]: new Date() }, hold_id: { [Op.ne]: excludedHoldId },
-        ...overlapWhere(date, start, end, 0),
+        space_id: spaceId, user_id: userId, status: 'ACTIVE', expires_at: { [Op.gt]: new Date() }, hold_id: { [Op.notIn]: [0, ...excludedIds] },
+        ...overlapWhere(date, start, end),
     },
+    transaction,
+});
+
+// Holds activos propios pegados a la franja el mismo día: terminan cuando empieza o empiezan cuando termina.
+export const findOwnTouching = (spaceId: number, userId: number, date: string, start: string, end: string, transaction: Transaction, excludedIds: number[] = []) => BookingHold.findAll({
+    where: {
+        space_id: spaceId, user_id: userId, status: 'ACTIVE', expires_at: { [Op.gt]: new Date() }, booking_date: date,
+        hold_id: { [Op.notIn]: [0, ...excludedIds] },
+        [Op.or]: [{ end_time: `${start}:00` }, { start_time: `${end}:00` }],
+    },
+    order: [['start_time', 'ASC']],
     transaction,
 });
 

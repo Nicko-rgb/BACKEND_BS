@@ -33,6 +33,18 @@ export const validatePublicId = (...params: string[]) => {
     };
 };
 
+// Valida params con un schema: un formato inválido nunca existe en la DB, así que responde 404 sin consultarla.
+export const validateParams = (schema: Schema) => {
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        const { error } = schema.validate(req.params, { allowUnknown: true });
+        if (error) {
+            next(new NotFoundError('Recurso no encontrado'));
+            return;
+        }
+        next();
+    };
+};
+
 export const validateQuery = (schema: Schema) => {
     return (req: Request, _res: Response, next: NextFunction): void => {
         const { error, value } = schema.validate(req.query, { abortEarly: false, stripUnknown: true });
