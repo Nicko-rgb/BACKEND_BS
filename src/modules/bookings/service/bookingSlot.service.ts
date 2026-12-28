@@ -27,15 +27,14 @@ export const assertSlotAvailable = async (space: Space, timeZone: string, slot: 
     }
     assertOpenSchedule(start, end, await HourRepository.findBySpaceAndDay(space.space_id, toDayOfWeek(slot.date), transaction));
 
-    const buffer = space.booking_buffer_minutes ?? 0;
-    if (await BookingRepository.findOverlap(space.space_id, slot.date, slot.startTime, slot.endTime, transaction, buffer, excludedBookingId)) {
+    if (await BookingRepository.findOverlap(space.space_id, slot.date, slot.startTime, slot.endTime, transaction, excludedBookingId)) {
         throw new ConflictError('El espacio ya tiene una reserva en ese horario');
     }
 };
 
 // Ningún bloqueo temporal activo, de cualquier usuario, choca con la franja.
 export const assertNoActiveHold = async (space: Space, slot: BookingSlot, transaction: Transaction) => {
-    if (await BookingRepository.findActiveHold(space.space_id, slot.date, slot.startTime, slot.endTime, transaction, space.booking_buffer_minutes ?? 0)) {
+    if (await BookingRepository.findActiveHold(space.space_id, slot.date, slot.startTime, slot.endTime, transaction)) {
         throw new ConflictError('El horario tiene un bloqueo temporal activo');
     }
 };

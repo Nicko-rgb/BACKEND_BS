@@ -8,8 +8,9 @@ const router = createRouter();
 
 /**
  * @route POST /api/v2/bookings/holds
- * @desc  Bloquea franjas del espacio por 5 min (ventana compartida por los holds del usuario);
- *        crea las que no chocan y devuelve las rechazadas con su motivo. Emite 'hold:created'
+ * @desc  Bloquea franjas del espacio por 5 min (ventana compartida por los holds del usuario); crea las que no chocan
+ *        y devuelve las rechazadas con su motivo. Una franja pegada a otra propia se une en un solo hold, validando
+ *        la duración mínima y máxima del bloque unido. Emite 'hold:released' de las unidas y 'hold:created'
  * @access sesión del portal de reservas
  */
 router.post('/',
@@ -31,8 +32,8 @@ router.post('/release',
 
 /**
  * @route POST /api/v2/bookings/holds/resize
- * @desc  Cambia el rango de un hold propio (`from` → `to`) sin tocar su vencimiento.
- *        Emite 'hold:released' de la franja anterior y 'hold:created' de la nueva
+ * @desc  Cambia el rango de un hold propio (`from` → `to`) sin tocar su vencimiento; si queda pegado a otro propio
+ *        se unen. Emite 'hold:released' de las franjas anteriores y 'hold:created' de la nueva
  * @access sesión del portal de reservas
  */
 router.post('/resize',

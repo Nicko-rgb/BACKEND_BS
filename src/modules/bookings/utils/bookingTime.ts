@@ -10,25 +10,6 @@ export const toMinutes = (time: string): number => {
 // 'YYYY-MM-DD' → día de la semana del horario (MONDAY…SUNDAY).
 export const toDayOfWeek = (date: string): DayOfWeek => DAYS_OF_WEEK[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7];
 
-const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
-
-/** Incluye el día anterior/siguiente si el margen entre reservas cruza medianoche. */
-export const overlapWindows = (date: string, start: string, end: string, buffer: number) => {
-    const from = toMinutes(start) - buffer;
-    const to = toMinutes(end) + buffer;
-    const windows = [];
-    for (let offset = Math.floor(from / 1440); offset < Math.ceil(to / 1440); offset += 1) {
-        const day = new Date(`${date}T00:00:00Z`);
-        day.setUTCDate(day.getUTCDate() + offset);
-        windows.push({
-            date: day.toISOString().slice(0, 10),
-            start: toTime(Math.max(0, from - offset * 1440)),
-            end: toTime(Math.min(1440, to - offset * 1440)),
-        });
-    }
-    return windows;
-};
-
 interface ScheduleBlock {
     start_time: string;
     end_time: string;

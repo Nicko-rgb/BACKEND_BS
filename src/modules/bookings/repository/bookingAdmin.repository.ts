@@ -3,30 +3,27 @@ import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize
 import { Booking, BookingHold } from '../database/models';
 import { Company } from '../../companys/database/models';
 import { ACTIVE_BOOKING_STATUSES, OCCUPYING_BOOKING_STATUSES } from '../interfaces/booking.interface';
-import { overlapWindows } from '../utils/bookingTime';
 
 export const findSucursal = (sucursalId: number, transaction?: Transaction) => Company.findByPk(sucursalId, {
     include: [{ association: 'country' }, { association: 'parentCompany' }], transaction,
 });
 
-export const overlapWhere = (date: string, start: string, end: string, buffer: number) => ({
-    [Op.or]: overlapWindows(date, start, end, buffer).map((window) => ({
-        booking_date: window.date,
-        start_time: { [Op.lt]: window.end }, end_time: { [Op.gt]: window.start },
-    })),
+// Franjas del mismo día que se pisan con [start, end).
+export const overlapWhere = (date: string, start: string, end: string) => ({
+    booking_date: date, start_time: { [Op.lt]: end }, end_time: { [Op.gt]: start },
 });
 
-export const findOverlap = (spaceId: number, date: string, start: string, end: string, transaction: Transaction, buffer = 0, excludedBookingId = 0) => Booking.findOne({
+export const findOverlap = (spaceId: number, date: string, start: string, end: string, transaction: Transaction, excludedBookingId = 0) => Booking.findOne({
     where: {
         space_id: spaceId, status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] }, booking_id: { [Op.ne]: excludedBookingId },
-        ...overlapWhere(date, start, end, buffer),
+        ...overlapWhere(date, start, end),
     }, transaction,
 });
 
-export const findActiveHold = (spaceId: number, date: string, start: string, end: string, transaction: Transaction, buffer = 0) => BookingHold.findOne({
+export const findActiveHold = (spaceId: number, date: string, start: string, end: string, transaction: Transaction) => BookingHold.findOne({
     where: {
         space_id: spaceId, status: 'ACTIVE', expires_at: { [Op.gt]: new Date() },
-        ...overlapWhere(date, start, end, buffer),
+        ...overlapWhere(date, start, end),
     }, transaction,
 });
 
