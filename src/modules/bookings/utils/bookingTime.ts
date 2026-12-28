@@ -31,6 +31,14 @@ export const assertOpenSchedule = (start: number, end: number, blocks: ScheduleB
     if (coveredUntil < end) throw new BadRequestError('La reserva está fuera del horario de atención del espacio');
 };
 
+/** Precio en centavos de [start, end) según la tarifa por hora de cada bloque abierto que toca. */
+export const rangePriceCents = (start: number, end: number, blocks: (ScheduleBlock & { price: string })[]): number => Math.round(
+    blocks.filter((block) => !block.is_closed).reduce((sum, block) => {
+        const minutes = Math.min(end, toMinutes(block.end_time) || 1440) - Math.max(start, toMinutes(block.start_time));
+        return sum + (Math.max(0, minutes) * Number(block.price) * 100) / 60;
+    }, 0),
+);
+
 /**
  * Indica si ya llegó la fecha y hora ('HH:mm' o 'HH:mm:ss') en el reloj local del país de la sucursal,
  * nunca en el del servidor. '24:00' marca el fin del día.

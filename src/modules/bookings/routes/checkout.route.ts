@@ -1,0 +1,24 @@
+import { createRouter } from '../../../shared/utils/createRouter';
+import { resolveClientAuth } from '../../../shared/middlewares/resolveClientAuth';
+import { validateDTO } from '../../../shared/middlewares/validateDTO';
+import upload from '../../../shared/middlewares/uploadMiddleware';
+import { checkoutSchema } from '../dto/checkout.schema';
+import { checkout } from '../controllers/checkout.controller';
+
+const router = createRouter();
+
+/**
+ * @route POST /api/v2/bookings/checkout
+ * @desc  Convierte los holds activos del cliente en el espacio en un pago con una reserva PENDING por hold;
+ *        el precio sale de las tarifas del espacio. Efectivo: sin movimiento. Plin: comprobante (`payment_proof`)
+ *        y número de operación → movimiento AWAITING_APPROVAL. Emite 'hold:released' y 'booking:created'
+ * @access sesión del portal de reservas
+ */
+router.post('/',
+    resolveClientAuth(),
+    upload.single('payment_proof'),
+    validateDTO(checkoutSchema),
+    checkout
+);
+
+export default router;

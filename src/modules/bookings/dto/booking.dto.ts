@@ -11,6 +11,8 @@ const toMovementDto = (movement: PaymentMovement) => ({
     amount: movement.amount,
     status: movement.status,
     statusReason: movement.status_reason,
+    proofUrl: movement.payment_proof_url,
+    proofNumber: movement.payment_proof_number,
     paymentDate: movement.payment_date,
     createdAt: movement.created_at,
 });
@@ -32,7 +34,7 @@ const paymentAmount = (payment: PaymentBooking): string => {
     return fromCents(Math.max(0, bookingsCents - toCents(payment.discount_amount)));
 };
 
-const toPaymentDto = (payment: PaymentBooking) => {
+export const toPaymentDto = (payment: PaymentBooking) => {
     const movements = payment.movements ?? [];
     const { paidAmount, pendingAmount } = summarizePayments(payment.total_amount, movements);
 

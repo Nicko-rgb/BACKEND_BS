@@ -81,7 +81,7 @@ const paymentInclude = {
         { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
         {
             association: 'movements',
-            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_proof_url', 'payment_proof_number', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']] as [string, string][],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
