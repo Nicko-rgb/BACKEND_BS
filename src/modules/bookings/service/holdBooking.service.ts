@@ -3,13 +3,12 @@ import sequelize from '../../../config/db';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../shared/errors/CustomErrors';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import * as HoldRepository from '../repository/holdBooking.repository';
-import * as BookingRepository from '../repository/bookingAdmin.repository';
-import * as HourRepository from '../../companys/repository/hour.repository';
 import * as SpaceRepository from '../../companys/repository/space.repository';
 import type { Space } from '../../companys/database/models';
 import type { BookingHold } from '../database/models';
 import { findPublishedSpace } from './recursosBooking.service';
-import { assertFutureBooking, assertOpenSchedule, toDayOfWeek, toMinutes } from '../utils/bookingTime';
+import { assertSlotAvailable } from './bookingSlot.service';
+import { assertDuration, toMinutes } from '../utils/bookingTime';
 import { emitToSpaceDate, toHoldSlot } from '../utils/bookingSocket';
 import type { CreateHoldsInput, CreateHoldsResult, ExtendHoldsInput, HoldSlotInput, HoldWindow, ReleaseHoldsInput, ResizeHoldInput } from '../interfaces/holdBooking.interface';
 
@@ -31,22 +30,13 @@ const isSameSlot = (hold: BookingHold, slot: HoldSlotInput) => {
     return slot.date === date && slot.startTime === startTime && slot.endTime === endTime;
 };
 
-/** Valida una franja contra duración, horario abierto del día, fecha futura, reservas y holds; devuelve el motivo del rechazo o null. */
+/** Valida una franja contra duración, disponibilidad del espacio y holds; devuelve el motivo del rechazo o null. */
 const findSlotConflict = async (space: Space, slot: HoldSlotInput, userId: number, transaction: Transaction, excludedHoldId?: number): Promise<string | null> => {
     try {
-        const start = toMinutes(slot.startTime);
-        const end = toMinutes(slot.endTime);
-        const duration = end - start;
-        if (duration < space.minimum_booking_minutes || duration > space.maximum_booking_minutes) {
-            throw new BadRequestError(`La duración debe estar entre ${space.minimum_booking_minutes} y ${space.maximum_booking_minutes} minutos`);
-        }
-        assertFutureBooking(slot.date, slot.startTime, space.sucursal!.country!.time_zone);
-        assertOpenSchedule(start, end, await HourRepository.findBySpaceAndDay(space.space_id, toDayOfWeek(slot.date), transaction));
+        assertDuration(toMinutes(slot.startTime), toMinutes(slot.endTime), space.minimum_booking_minutes, space.maximum_booking_minutes);
+        await assertSlotAvailable(space, space.sucursal!.country!.time_zone, slot, transaction);
 
         const buffer = space.booking_buffer_minutes ?? 0;
-        if (await BookingRepository.findOverlap(space.space_id, slot.date, slot.startTime, slot.endTime, transaction, buffer)) {
-            throw new ConflictError('El horario ya está reservado');
-        }
         if (await HoldRepository.findOthersOverlap(space.space_id, userId, slot.date, slot.startTime, slot.endTime, buffer, transaction)) {
             throw new ConflictError('Otro usuario está reservando este horario');
         }

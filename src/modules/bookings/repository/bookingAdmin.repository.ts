@@ -2,7 +2,7 @@ import { literal, Op } from 'sequelize';
 import type { CreationAttributes, InferAttributes, Transaction } from 'sequelize';
 import { Booking, BookingHold } from '../database/models';
 import { Company } from '../../companys/database/models';
-import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
+import { ACTIVE_BOOKING_STATUSES, OCCUPYING_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import { overlapWindows } from '../utils/bookingTime';
 
 export const findSucursal = (sucursalId: number, transaction?: Transaction) => Company.findByPk(sucursalId, {
@@ -16,9 +16,9 @@ export const overlapWhere = (date: string, start: string, end: string, buffer: n
     })),
 });
 
-export const findOverlap = (spaceId: number, date: string, start: string, end: string, transaction: Transaction, buffer = 0) => Booking.findOne({
+export const findOverlap = (spaceId: number, date: string, start: string, end: string, transaction: Transaction, buffer = 0, excludedBookingId = 0) => Booking.findOne({
     where: {
-        space_id: spaceId, status: { [Op.in]: ['PENDING', 'CONFIRMED'] },
+        space_id: spaceId, status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] }, booking_id: { [Op.ne]: excludedBookingId },
         ...overlapWhere(date, start, end, buffer),
     }, transaction,
 });
@@ -44,8 +44,19 @@ export const confirmPendingByPaymentId = (paymentId: number, userId: number, tra
 );
 
 // Reservas pendientes o confirmadas que le quedan a un pago.
-export const countActiveByPaymentId = (paymentId: number, transaction: Transaction) => Booking.count({
-    where: { payment_id: paymentId, status: { [Op.in]: ['PENDING', 'CONFIRMED'] } }, transaction,
+// Primera reserva del pago: da el espacio para validar el alcance y la forma del detalle.
+export const findFirstByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findOne({
+    where: { payment_id: paymentId }, order: [['booking_id', 'ASC']], transaction,
+});
+
+// Estado y precio de todas las reservas del pago.
+export const findByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findAll({
+    where: { payment_id: paymentId }, attributes: ['booking_id', 'status', 'total_amount'], transaction,
+});
+
+// Reservas del pago que conservan su horario y su precio.
+export const countOccupyingByPaymentId = (paymentId: number, transaction: Transaction) => Booking.count({
+    where: { payment_id: paymentId, status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] } }, transaction,
 });
 
 /** Reservas PENDING sin cobros ni comprobantes por aprobar que ya pasaron su inicio más la tolerancia, en la hora del país. */
@@ -73,7 +84,7 @@ const paymentInclude = {
         { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
         {
             association: 'movements',
-            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'payment_date', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']] as [string, string][],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
@@ -96,12 +107,12 @@ export const findByPublicIdWithDetails = (publicId: string) => Booking.findOne({
     where: { public_id: publicId }, include: [paymentInclude],
 });
 
-// Reservas vigentes del espacio entre dos fechas, con el nombre del cliente.
-export const findOccupancy = (spaceId: number, startDate: string, endDate: string) => Booking.findAll({
+// Reservas del espacio entre dos fechas con el nombre del cliente: las que ocupan horario o, con `showAll`, todas.
+export const findOccupancy = (spaceId: number, startDate: string, endDate: string, showAll: boolean) => Booking.findAll({
     where: {
         space_id: spaceId,
         booking_date: { [Op.between]: [startDate, endDate] },
-        status: { [Op.in]: [...PAYABLE_BOOKING_STATUSES] },
+        ...(showAll ? {} : { status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] } }),
     },
     attributes: ['public_id', 'booking_date', 'start_time', 'end_time', 'status', 'total_amount'],
     include: [{
@@ -111,8 +122,8 @@ export const findOccupancy = (spaceId: number, startDate: string, endDate: strin
     order: [['booking_date', 'ASC'], ['start_time', 'ASC']],
 });
 
-// Reservas pendientes o confirmadas desde una fecha en los espacios de estas sucursales.
+// Reservas vigentes desde una fecha en los espacios de estas sucursales.
 export const countActiveBySucursalIds = (sucursalIds: number[], fromDate: string) => Booking.count({
-    where: { status: { [Op.in]: ['PENDING', 'CONFIRMED'] }, booking_date: { [Op.gte]: fromDate } },
+    where: { status: { [Op.in]: [...ACTIVE_BOOKING_STATUSES] }, booking_date: { [Op.gte]: fromDate } },
     include: [{ association: 'space', attributes: [], where: { sucursal_id: { [Op.in]: sucursalIds } }, required: true }],
 });

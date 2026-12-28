@@ -42,7 +42,7 @@ const migration: MigrationFile = {
             start_time: { type: DataTypes.TIME, allowNull: false },
             end_time: { type: DataTypes.TIME, allowNull: false },
             status: {
-                type: DataTypes.ENUM('PENDING', 'CONFIRMED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'),
+                type: DataTypes.ENUM('PENDING', 'CONFIRMED', 'RESCHEDULED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'),
                 defaultValue: 'PENDING'
             },
             total_amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
@@ -78,7 +78,7 @@ const migration: MigrationFile = {
                      (EXTRACT(EPOCH FROM start_time) / 60)::numeric,
                      (EXTRACT(EPOCH FROM end_time)   / 60)::numeric
                  ) WITH &&
-             ) WHERE (status IN ('PENDING', 'CONFIRMED'))`,
+             ) WHERE (status IN ('PENDING', 'CONFIRMED', 'RESCHEDULED', 'COMPLETED', 'NO_SHOW'))`,
             { transaction }
         );
     },

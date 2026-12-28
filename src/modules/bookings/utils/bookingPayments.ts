@@ -2,8 +2,9 @@
  * Reglas de dinero de un pago — funciones puras, sin BD, en céntimos enteros.
  * Saldo pendiente = total_amount - suma(movimientos PAID).
  */
-import { BadRequestError } from '../../../shared/errors/CustomErrors';
-import type { BookingPaymentState, InitialPaymentStatus } from '../interfaces/booking.interface';
+import { BadRequestError, ConflictError } from '../../../shared/errors/CustomErrors';
+import { CLOSED_BOOKING_STATUSES } from '../interfaces/booking.interface';
+import type { BookingPaymentState, BookingStatus, InitialPaymentStatus } from '../interfaces/booking.interface';
 
 export const toCents = (amount: number | string): number => Math.round(Number(amount) * 100);
 export const fromCents = (cents: number): string => (cents / 100).toFixed(2);
@@ -52,14 +53,74 @@ export interface PaymentSummary {
     pendingAmount: string;
 }
 
+// Suma en céntimos de los movimientos con ese estado.
+export const sumCents = (movements: PaymentLike[], status: string): number => movements
+    .filter((movement) => movement.status === status)
+    .reduce((sum, movement) => sum + toCents(movement.amount), 0);
+
+// Estado de cobro de un pago según lo cobrado frente a su total.
+export const collectedState = (totalCents: number, paidCents: number): BookingPaymentState =>
+    paidCents === 0 ? 'PENDING' : paidCents >= totalCents ? 'PAID' : 'PARTIAL';
+
 /** Cobrado vs. pendiente de un pago a partir de sus movimientos. */
 export const summarizePayments = (totalAmount: string | number, payments: PaymentLike[]): PaymentSummary => {
     const total = toCents(totalAmount);
-    const paid = payments
-        .filter((payment) => payment.status === 'PAID')
-        .reduce((sum, payment) => sum + toCents(payment.amount), 0);
+    const paid = sumCents(payments, 'PAID');
     const pending = Math.max(0, total - paid);
     return { paidAmount: fromCents(paid), pendingAmount: fromCents(pending) };
+};
+
+/**
+ * Valida que se pueda rechazar una reserva del pago: con el pago cobrado al 100% no se puede y, si ya
+ * entró dinero o hay comprobantes por revisar, las otras reservas vigentes deben cubrirlo.
+ */
+export const assertRejectable = (
+    paymentTotal: string | number,
+    bookingTotal: string | number,
+    movements: PaymentLike[],
+    otherActiveBookings: number,
+    currency: string,
+): void => {
+    const totalCents = toCents(paymentTotal);
+    const paidCents = sumCents(movements, 'PAID');
+    const awaitingCents = sumCents(movements, 'AWAITING_APPROVAL');
+    const remainingCents = otherActiveBookings > 0 ? Math.max(0, totalCents - toCents(bookingTotal)) : 0;
+    const money = (cents: number) => `${currency} ${fromCents(cents)}`;
+
+    if (paidCents > 0) {
+        if (paidCents >= totalCents) {
+            throw new ConflictError(`No se puede rechazar la reserva: el pago ya está cobrado al 100% (${money(paidCents)}). Reembolsa primero.`);
+        }
+        if (otherActiveBookings === 0) {
+            throw new ConflictError(`No se puede rechazar la reserva: es la única vigente del pago y ya se recibió ${money(paidCents)}. Reembolsa primero.`);
+        }
+        if (remainingCents < paidCents) {
+            throw new ConflictError(`No se puede rechazar la reserva: ya se recibió ${money(paidCents)} y las reservas que quedarían solo suman ${money(remainingCents)}. Reembolsa primero.`);
+        }
+    }
+    if (awaitingCents > 0 && remainingCents < paidCents + awaitingCents) {
+        throw new ConflictError(`No se puede rechazar la reserva: hay un comprobante por revisar (${money(awaitingCents)}). Apruébalo o recházalo primero.`);
+    }
+};
+
+/**
+ * Total y estado del pago al cambiar el precio de una de sus reservas. Lo cobrado y los comprobantes
+ * por revisar deben seguir cubiertos por el nuevo total.
+ */
+export const planPriceChange = (
+    paymentTotal: string | number,
+    oldPrice: string | number,
+    newPrice: string | number,
+    movements: PaymentLike[],
+    currency: string,
+): { totalAmount: string; status: BookingPaymentState } => {
+    const totalCents = toCents(paymentTotal) - toCents(oldPrice) + toCents(newPrice);
+    const paidCents = sumCents(movements, 'PAID');
+    const committedCents = paidCents + sumCents(movements, 'AWAITING_APPROVAL');
+    if (totalCents < committedCents) {
+        throw new ConflictError(`Ya se recibió ${currency} ${fromCents(committedCents)}: el nuevo precio dejaría el pago por debajo de lo cobrado. Reembolsa primero.`);
+    }
+    return { totalAmount: fromCents(totalCents), status: collectedState(totalCents, paidCents) };
 };
 
 /** Total y estado del pago al liberar una de sus reservas; sin reservas vigentes queda CANCELED. */
@@ -70,7 +131,33 @@ export const planRelease = (
     hasActiveBookings: boolean,
 ): { totalAmount: string; status: BookingPaymentState } => {
     const totalCents = Math.max(0, toCents(paymentTotal) - toCents(bookingTotal));
-    const paidCents = toCents(summarizePayments(paymentTotal, movements).paidAmount);
-    const collected = paidCents === 0 ? 'PENDING' : paidCents >= totalCents ? 'PAID' : 'PARTIAL';
-    return { totalAmount: fromCents(totalCents), status: hasActiveBookings ? collected : 'CANCELED' };
+    const status = hasActiveBookings ? collectedState(totalCents, sumCents(movements, 'PAID')) : 'CANCELED';
+    return { totalAmount: fromCents(totalCents), status };
+};
+
+export interface CoverageBooking {
+    booking_id: number;
+    status: BookingStatus;
+    total_amount: string | number;
+}
+
+export interface CoverageAmounts {
+    missing: string;
+    paid: string;
+    closed: string;
+}
+
+/**
+ * Lo cobrado debe cubrir el precio de las reservas cerradas (completadas, no asistidas, reprogramadas).
+ * Recibe las reservas y lo cobrado tal como quedarían tras la acción; `message` arma el error con los montos.
+ */
+export const assertClosedCovered = (
+    bookings: CoverageBooking[], paidCents: number, currency: string, message: (amounts: CoverageAmounts) => string,
+): void => {
+    const closedCents = bookings
+        .filter((booking) => (CLOSED_BOOKING_STATUSES as readonly BookingStatus[]).includes(booking.status))
+        .reduce((sum, booking) => sum + toCents(booking.total_amount), 0);
+    if (paidCents >= closedCents) return;
+    const money = (cents: number) => `${currency} ${fromCents(cents)}`;
+    throw new ConflictError(message({ missing: money(closedCents - paidCents), paid: money(paidCents), closed: money(closedCents) }));
 };

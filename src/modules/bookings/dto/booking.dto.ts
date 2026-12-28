@@ -1,5 +1,5 @@
 import type { Booking, BookingHold, PaymentBooking, PaymentMovement } from '../database/models';
-import { summarizePayments } from '../utils/bookingPayments';
+import { fromCents, summarizePayments, toCents } from '../utils/bookingPayments';
 import { toBookingSlot, toHoldSlot } from '../utils/bookingSocket';
 import { toMinutes } from '../utils/bookingTime';
 
@@ -10,6 +10,7 @@ const toMovementDto = (movement: PaymentMovement) => ({
     channel: movement.channel,
     amount: movement.amount,
     status: movement.status,
+    statusReason: movement.status_reason,
     paymentDate: movement.payment_date,
     createdAt: movement.created_at,
 });
@@ -24,6 +25,13 @@ const toPaymentBookingDto = (booking: Booking) => ({
     totalAmount: booking.total_amount,
 });
 
+// Un pago cancelado queda en 0: su monto se reconstruye con el precio de sus reservas menos el descuento.
+const paymentAmount = (payment: PaymentBooking): string => {
+    if (payment.status !== 'CANCELED' || !payment.bookings?.length) return payment.total_amount;
+    const bookingsCents = payment.bookings.reduce((sum, booking) => sum + toCents(booking.total_amount), 0);
+    return fromCents(Math.max(0, bookingsCents - toCents(payment.discount_amount)));
+};
+
 const toPaymentDto = (payment: PaymentBooking) => {
     const movements = payment.movements ?? [];
     const { paidAmount, pendingAmount } = summarizePayments(payment.total_amount, movements);
@@ -33,12 +41,34 @@ const toPaymentDto = (payment: PaymentBooking) => {
         receiptNumber: payment.receipt_number,
         currency: payment.moneda,
         discountAmount: payment.discount_amount,
-        totalAmount: payment.total_amount,
+        totalAmount: paymentAmount(payment),
         paidAmount,
         pendingAmount: payment.status === 'CANCELED' ? '0.00' : pendingAmount,
         status: payment.status,
         bookings: (payment.bookings ?? []).map(toPaymentBookingDto),
         movements: movements.map(toMovementDto),
+    };
+};
+
+/** Ticket de un pago: emisor, cliente, totales, reservas con su espacio y movimientos cobrados. */
+export const toTicketDto = (payment: PaymentBooking) => {
+    const { sucursal, user: client } = payment;
+    const company = sucursal?.parentCompany;
+
+    return {
+        ...toPaymentDto(payment),
+        issuedAt: payment.created_at,
+        issuer: {
+            companyName: company?.name ?? sucursal?.name ?? null,
+            document: company?.document ?? sucursal?.document ?? null,
+            sucursalName: sucursal?.name ?? null,
+            address: sucursal?.address ?? null,
+            phone: sucursal?.phone_cell ?? null,
+        },
+        client: client ? {
+            firstName: client.first_name, lastName: client.last_name, phone: client.phone ?? null, email: client.email,
+        } : null,
+        bookings: (payment.bookings ?? []).map((booking) => ({ ...toPaymentBookingDto(booking), spaceName: booking.space?.name ?? null })),
     };
 };
 

@@ -5,8 +5,8 @@ import { toErrorMessage } from '../../../shared/errors/errorUtils';
 
 const cronExpression = '0 0 * * *';
 const CRON_TIMEZONE = 'America/Lima';
-// Horas mínimas que tiene MercadoPago para cobrar la renovación antes de quitar la vigencia.
-const CHARGE_WINDOW_HOURS = 6;
+// Gracia tras el fin del período para que MercadoPago cobre o reintente la renovación antes de quitar la vigencia (3 días).
+const CHARGE_WINDOW_HOURS = 72;
 
 if (!cron.validate(cronExpression)) {
     throw new Error(`[SubscriptionExpiration] Expresión cron inválida: "${cronExpression}" (SUBSCRIPTION_EXPIRATION_CRON)`);

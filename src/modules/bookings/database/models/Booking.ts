@@ -10,8 +10,7 @@ import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { Space, Rating } from '../../../companys/database/models';
 import type { PaymentBooking } from './PaymentBooking';
-
-type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELED' | 'COMPLETED' | 'NO_SHOW' | 'REJECTED';
+import type { BookingStatus } from '../../interfaces/booking.interface';
 
 export class Booking extends Model<InferAttributes<Booking>, InferCreationAttributes<Booking>> {
     declare booking_id: CreationOptional<number>;
@@ -73,7 +72,7 @@ Booking.init({
         comment: 'Hora de finalización de la reserva (HH:MM:SS)'
     },
     status: {
-        type: DataTypes.ENUM('PENDING', 'CONFIRMED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'),
+        type: DataTypes.ENUM('PENDING', 'CONFIRMED', 'RESCHEDULED', 'CANCELED', 'COMPLETED', 'NO_SHOW', 'REJECTED'),
         defaultValue: 'PENDING',
         comment: 'Estado actual de la reserva'
     },

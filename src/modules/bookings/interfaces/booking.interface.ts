@@ -1,10 +1,33 @@
 import type { CreateBookingClientInput } from '../../users/interfaces/userManageBooking.interface';
 
-/** Reservas que todavía admiten cobros: las vigentes, nunca las cerradas o anuladas. */
-export const PAYABLE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED'] as const;
+export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELED' | 'COMPLETED' | 'NO_SHOW' | 'REJECTED';
+
+/** Vigentes: todavía se pueden rechazar. */
+export const ACTIVE_BOOKING_STATUSES = ['PENDING', 'CONFIRMED', 'RESCHEDULED'] as const;
+
+/** Conservan su horario y su precio en el pago. */
+export const OCCUPYING_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETED', 'NO_SHOW'] as const;
+
+/** Admiten cobros: las vigentes y las completadas (el saldo puede pagarse al terminar). */
+export const PAYABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETED'] as const;
+
+/** Se pueden reprogramar; salvo la pendiente, pasan a RESCHEDULED. */
+export const RESCHEDULABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'NO_SHOW'] as const;
+
+/** Cerradas: comprometen dinero; lo cobrado del pago debe cubrir su precio. */
+export const CLOSED_BOOKING_STATUSES = ['COMPLETED', 'NO_SHOW', 'RESCHEDULED'] as const;
+
+/** Se pueden marcar como completadas o no asistidas. */
+export const MARKABLE_BOOKING_STATUSES = ['CONFIRMED', 'RESCHEDULED'] as const;
 
 /** Estados que asigna un administrador; CANCELED queda para el cliente y la liberación automática. */
-export const ADMIN_BOOKING_STATUSES = ['CONFIRMED', 'REJECTED'] as const;
+export const ADMIN_BOOKING_STATUSES = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'REJECTED'] as const;
+export type AdminBookingStatus = typeof ADMIN_BOOKING_STATUSES[number];
+
+export type MovementStatus = 'AWAITING_APPROVAL' | 'PAID' | 'FAILED' | 'CANCELED' | 'REFUNDED';
+
+/** Cambios de un movimiento desde el panel: aprobar (PAID) o rechazar (FAILED) un comprobante, reembolsar (REFUNDED) un cobro. */
+export const ADMIN_MOVEMENT_STATUSES = ['PAID', 'FAILED', 'REFUNDED'] as const;
 
 /** Canal por el que entró un cobro, independiente del tipo de pago: portal o sucursal. */
 export const PAYMENT_CHANNELS = ['ONLINE', 'PRESENCIAL'] as const;
@@ -46,6 +69,18 @@ export interface RegisterBookingPaymentInput {
 }
 
 export interface UpdateBookingStatusInput {
-    status: typeof ADMIN_BOOKING_STATUSES[number];
+    status: AdminBookingStatus;
     reason?: string | null;
+}
+
+export interface UpdateMovementStatusInput {
+    status: typeof ADMIN_MOVEMENT_STATUSES[number];
+    reason?: string | null;
+}
+
+export interface RescheduleBookingInput {
+    booking_date: string;
+    start_time: string;
+    end_time: string;
+    total_amount: number;
 }

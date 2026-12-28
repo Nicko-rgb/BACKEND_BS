@@ -21,6 +21,41 @@ export const lockById = (paymentId: number, transaction: Transaction) => Payment
 
 export const createMovement = (data: CreationAttributes<PaymentMovement>, transaction: Transaction) => PaymentMovement.create(data, { transaction });
 
+export const findMovementByPublicId = (publicId: string, transaction: Transaction) => PaymentMovement.findOne({
+    where: { public_id: publicId }, transaction,
+});
+
+/** Pago por código de recibo con su sucursal y empresa, cliente, reservas con su espacio y solo los movimientos cobrados. */
+export const findTicketByReceipt = (receiptNumber: string) => PaymentBooking.findOne({
+    where: { receipt_number: receiptNumber },
+    include: [
+        {
+            association: 'sucursal', attributes: ['company_id', 'name', 'address', 'phone_cell', 'document'],
+            include: [{ association: 'parentCompany', attributes: ['name', 'document'] }],
+        },
+        { association: 'user', attributes: ['first_name', 'last_name', 'email', 'phone'] },
+        {
+            association: 'bookings',
+            attributes: ['public_id', 'booking_date', 'start_time', 'end_time', 'status', 'total_amount'],
+            separate: true,
+            order: [['booking_date', 'ASC'], ['start_time', 'ASC'], ['booking_id', 'ASC']],
+            include: [{ association: 'space', attributes: ['name'] }],
+        },
+        {
+            association: 'movements',
+            where: { status: 'PAID' },
+            required: false,
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
+            separate: true,
+            order: [['movement_id', 'ASC']],
+            include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
+        },
+    ],
+});
+
+export const updateMovement = (movement: PaymentMovement, data: Partial<InferAttributes<PaymentMovement>>, transaction: Transaction) =>
+    movement.update(data, { transaction });
+
 // Movimientos de un pago en orden de registro.
 export const findMovements = (paymentId: number, transaction: Transaction) => PaymentMovement.findAll({
     where: { payment_id: paymentId }, order: [['movement_id', 'ASC']], transaction,

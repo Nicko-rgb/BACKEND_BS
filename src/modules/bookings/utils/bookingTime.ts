@@ -50,16 +50,28 @@ export const assertOpenSchedule = (start: number, end: number, blocks: ScheduleB
     if (coveredUntil < end) throw new BadRequestError('La reserva está fuera del horario de atención del espacio');
 };
 
-/** Compara el reloj local del país de la sucursal, nunca el del servidor. */
-export const assertFutureBooking = (date: string, start: string, timeZone: string, now = new Date()): void => {
+/**
+ * Indica si ya llegó la fecha y hora ('HH:mm' o 'HH:mm:ss') en el reloj local del país de la sucursal,
+ * nunca en el del servidor. '24:00' marca el fin del día.
+ */
+export const hasPassed = (date: string, time: string, timeZone: string, now = new Date()): boolean => {
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(now);
     const part = (type: string) => parts.find((item) => item.type === type)!.value;
     const today = `${part('year')}-${part('month')}-${part('day')}`;
-    const time = `${part('hour')}:${part('minute')}`;
-    if (date < today || (date === today && start < time)) {
-        throw new BadRequestError('No se pueden registrar reservas en un horario pasado');
+    return date < today || (date === today && time.slice(0, 5) <= `${part('hour')}:${part('minute')}`);
+};
+
+export const assertFutureBooking = (date: string, start: string, timeZone: string): void => {
+    if (hasPassed(date, start, timeZone)) throw new BadRequestError('No se pueden registrar reservas en un horario pasado');
+};
+
+// Duración permitida por el espacio, en minutos.
+export const assertDuration = (start: number, end: number, minimum: number, maximum: number): void => {
+    const duration = end - start;
+    if (duration <= 0 || duration < minimum || duration > maximum) {
+        throw new BadRequestError(`La duración debe estar entre ${minimum} y ${maximum} minutos`);
     }
 };

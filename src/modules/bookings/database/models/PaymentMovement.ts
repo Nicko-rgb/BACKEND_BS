@@ -9,7 +9,7 @@ import type { PaymentType } from '../../../system/database/models';
 import type { PaymentBooking } from './PaymentBooking';
 import type { PaymentChannel } from '../../interfaces/booking.interface';
 
-type MovementStatus = 'AWAITING_APPROVAL' | 'PAID' | 'FAILED' | 'CANCELED' | 'REFUNDED';
+import type { MovementStatus } from '../../interfaces/booking.interface';
 
 export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, InferCreationAttributes<PaymentMovement>> {
     declare movement_id: CreationOptional<number>;
@@ -21,6 +21,7 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare status: MovementStatus;
     declare payment_date: Date | null;
     declare received_by: number | null;
+    declare status_reason: CreationOptional<string | null>;
     declare payment_proof_url: CreationOptional<string | null>;
     declare payment_proof_number: CreationOptional<string | null>;
     declare payment_reference: CreationOptional<string | null>;
@@ -29,6 +30,7 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare gateway_response: CreationOptional<unknown | null>;
     declare comision_aplicada: CreationOptional<string>;
     declare user_create: number;
+    declare user_update: CreationOptional<number | null>;
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
     declare payment_type?: NonAttribute<PaymentType>;
@@ -63,7 +65,7 @@ PaymentMovement.init({
         // VARCHAR: los valores válidos viven en PAYMENT_CHANNELS (booking.interface.ts)
         type: DataTypes.STRING(20),
         allowNull: false,
-        comment: 'Canal del cobro: ONLINE | PRESENCIAL'
+        comment: 'Canal del cobro: ONLINE (portal) | PRESENCIAL (sucursal)'
     },
     amount: {
         type: DataTypes.DECIMAL(10, 2),
@@ -86,6 +88,11 @@ PaymentMovement.init({
         allowNull: true,
         comment: 'user_id del empleado/admin que recibió el dinero',
         references: { model: 'dsg_bss_user', key: 'user_id' }
+    },
+    status_reason: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        comment: 'Motivo del rechazo del comprobante'
     },
     // ── Comprobante de pago (Yape / Plin / Bank Transfer) ─────────
     payment_proof_url: {
@@ -130,6 +137,12 @@ PaymentMovement.init({
         allowNull: false,
         references: { model: 'dsg_bss_user', key: 'user_id' },
         comment: 'Usuario que creó el registro'
+    },
+    user_update: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+        references: { model: 'dsg_bss_user', key: 'user_id' },
+        comment: 'Usuario que aprobó, rechazó o reembolsó el movimiento'
     },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }

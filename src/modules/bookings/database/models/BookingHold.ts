@@ -83,6 +83,6 @@ BookingHold.init({
         // Cancelación y limpieza por usuario (deleteUserHolds, getAndDeleteUserHolds)
         { name: 'idx_hold_user_status', fields: ['user_id', 'status'] },
         // Barrera anti race-condition: evita dos holds activos para el mismo slot exacto
-        { name: 'idx_hold_unique_active_slot', unique: true, fields: ['space_id', 'booking_date', 'start_time', 'end_time', 'status'] }
+        { name: 'idx_hold_unique_active_slot', unique: true, fields: ['space_id', 'booking_date', 'start_time', 'end_time', 'status'], where: { status: 'ACTIVE' } }
     ]
 });

@@ -29,7 +29,7 @@ export const resolveAuthorization = (...requiredPerms: string[]) => async (req: 
         }
 
         if (req.user.app !== 'admin') {
-            throw new ForbiddenError('Esta sesión no tiene acceso a la app de administración', null, 'APP_DENIED');
+            throw new ForbiddenError('Esta sesión no tiene acceso a la app de BS Plataforma', null, 'APP_DENIED');
         }
 
         const resolved = await resolve(req.user.user_id);

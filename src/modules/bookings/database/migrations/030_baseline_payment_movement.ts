@@ -52,6 +52,7 @@ const migration: MigrationFile = {
                 onUpdate: 'CASCADE',
                 onDelete: 'SET NULL'
             },
+            status_reason: { type: DataTypes.TEXT, allowNull: true, comment: 'Motivo del rechazo del comprobante' },
             payment_proof_url: { type: DataTypes.STRING(500), allowNull: true },
             payment_proof_number: { type: DataTypes.STRING(50), allowNull: true },
             payment_reference: { type: DataTypes.STRING(255), allowNull: true },
@@ -65,6 +66,14 @@ const migration: MigrationFile = {
                 references: { model: 'dsg_bss_user', key: 'user_id' },
                 onUpdate: 'CASCADE',
                 onDelete: 'RESTRICT'
+            },
+            user_update: {
+                type: DataTypes.BIGINT,
+                allowNull: true,
+                references: { model: 'dsg_bss_user', key: 'user_id' },
+                onUpdate: 'CASCADE',
+                onDelete: 'SET NULL',
+                comment: 'Usuario que aprobó, rechazó o reembolsó el movimiento'
             },
             created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
             updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW }
