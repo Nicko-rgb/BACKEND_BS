@@ -1,5 +1,4 @@
 import logger from '../../../../config/logger';
-import { isSandbox } from '../../../../config/mercadopago';
 import { BadRequestError } from '../../../../shared/errors/CustomErrors';
 import { readErrorProp } from '../../../../shared/errors/errorUtils';
 import * as MercadoPagoCredentialRepository from '../../../companys/repository/mercadoPagoCredential.repository';
@@ -7,8 +6,8 @@ import { findByReference, sucursalPayments } from '../bookingGateway.service';
 import { GATEWAY, failedOutcome, inProcessOutcome, toGatewayOutcome } from '../../utils/gatewayPayments';
 import type { CheckoutContext, PaymentStrategy } from '../../interfaces/checkout.interface';
 
-// Con credenciales de prueba el pagador tiene que ser el comprador de prueba.
-const payerEmail = ({ input, user }: CheckoutContext) => (isSandbox && process.env.MP_TEST_PAYER_EMAIL) || input.payerEmail || user.email;
+// Correo del cliente; con credenciales de prueba de la Payments API no puede ser de una cuenta de prueba.
+const payerEmail = ({ input, user }: CheckoutContext) => input.payerEmail || user.email;
 
 /**
  * Cobro con la cuenta de Mercado Pago de la sucursal: el movimiento nace EN PROCESO y `charge` cobra con el token del SDK.
