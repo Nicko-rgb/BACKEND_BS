@@ -16,6 +16,9 @@ const preApprovalRequest = ({ timeout = 10000, deviceId = null }: { timeout?: nu
     options: { timeout, ...(deviceId && { meliSessionId: deviceId }) },
 }));
 
+// Pagos con el access token de la cuenta conectada a una sucursal (cobro de reservas).
+const sellerPayments = (accessToken: string) => new Payment(new MercadoPagoConfig({ accessToken, options: { timeout: 20000 } }));
+
 // Credenciales de prueba: el pagador debe ser un comprador de prueba (MP_TEST_PAYER_EMAIL).
 const isSandbox = process.env.MP_ENV === 'sandbox';
 
@@ -177,7 +180,7 @@ const getOAuthAccount = async (accessToken: string): Promise<MpAccount> => {
 };
 
 export {
-    client, Payment, PreApproval, preApprovalRequest, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
+    client, Payment, PreApproval, preApprovalRequest, sellerPayments, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
     getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken, getOAuthAccount,
 };

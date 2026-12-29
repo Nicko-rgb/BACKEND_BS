@@ -3,6 +3,7 @@ import { startPasswordResetCleanup } from '../modules/auth/jobs/passwordResetCle
 import { startSubscriptionExpiration } from '../modules/saas/jobs/subscriptionExpiration.job';
 import { startMercadoPagoRenewal } from '../modules/companys/jobs/mercadoPagoRenewal.job';
 import { startReleaseUnattended } from '../modules/bookings/jobs/releaseUnattended.job';
+import { startGatewayReconcile } from '../modules/bookings/jobs/gatewayReconcile.job';
 import chalk from 'chalk';
 import { toErrorMessage } from '../shared/errors/errorUtils';
 
@@ -15,6 +16,7 @@ const jobStarters: Array<() => { stop: () => void }> = [
     startSubscriptionExpiration,
     startMercadoPagoRenewal,
     startReleaseUnattended,
+    startGatewayReconcile,
 ];
 
 /** Arranca todos los jobs registrados. Llamar una vez, después de conectar la DB. */

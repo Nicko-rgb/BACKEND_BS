@@ -35,9 +35,9 @@ export const findByPublicId = (publicId: string, transaction: Transaction) => Bo
 
 export const update = (booking: Booking, data: Partial<InferAttributes<Booking>>, transaction: Transaction) => booking.update(data, { transaction });
 
-export const confirmPendingByPaymentId = (paymentId: number, userId: number, transaction: Transaction) => Booking.update(
+export const confirmPendingByIds = (bookingIds: number[], userId: number | null, transaction: Transaction) => Booking.update(
     { status: 'CONFIRMED', user_update: userId },
-    { where: { payment_id: paymentId, status: 'PENDING' }, transaction },
+    { where: { booking_id: bookingIds, status: 'PENDING' }, transaction },
 );
 
 // Reservas pendientes o confirmadas que le quedan a un pago.
@@ -48,21 +48,28 @@ export const findFirstByPaymentId = (paymentId: number, transaction: Transaction
 
 // Estado y precio de todas las reservas del pago.
 export const findByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findAll({
-    where: { payment_id: paymentId }, attributes: ['booking_id', 'status', 'total_amount'], transaction,
+    where: { payment_id: paymentId }, attributes: ['booking_id', 'status', 'total_amount', 'booking_date', 'start_time'], transaction,
 });
 
 // Reservas del pago que conservan su horario y su precio.
+// Reservas del pago con el public_id de su espacio, para avisar por socket.
+export const findWithSpaceByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findAll({
+    where: { payment_id: paymentId },
+    include: [{ association: 'space', attributes: ['space_id', 'public_id'] }],
+    transaction,
+});
+
 export const countOccupyingByPaymentId = (paymentId: number, transaction: Transaction) => Booking.count({
     where: { payment_id: paymentId, status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] } }, transaction,
 });
 
-/** Reservas PENDING sin cobros ni comprobantes por aprobar que ya pasaron su inicio más la tolerancia, en la hora del país. */
+/** Reservas PENDING sin comprobantes por aprobar en su pago que ya pasaron su inicio más la tolerancia, en la hora del país. */
 export const findUnattended = (graceMinutes: number) => Booking.findAll({
     where: {
         status: 'PENDING',
         [Op.and]: [
             literal(`("Booking"."booking_date" + "Booking"."start_time") AT TIME ZONE "space->sucursal->country"."time_zone" <= NOW() - INTERVAL '${Number(graceMinutes)} minutes'`),
-            literal(`NOT EXISTS (SELECT 1 FROM dsg_bss_payment_movement m WHERE m.payment_id = "Booking"."payment_id" AND m.status IN ('AWAITING_APPROVAL', 'PAID'))`),
+            literal(`NOT EXISTS (SELECT 1 FROM dsg_bss_payment_movement m WHERE m.payment_id = "Booking"."payment_id" AND m.status = 'AWAITING_APPROVAL')`),
         ],
     },
     include: [{
@@ -81,7 +88,7 @@ const paymentInclude = {
         { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
         {
             association: 'movements',
-            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_proof_url', 'payment_proof_number', 'payment_date', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_gateway', 'payment_proof_url', 'payment_proof_number', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']] as [string, string][],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],

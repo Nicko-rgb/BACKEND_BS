@@ -45,6 +45,9 @@ export const lockExpiring = async (mpUserId: string, expiresBefore: Date, transa
     });
 };
 
+// Una credencial de la cuenta de Mercado Pago (todas sus sucursales comparten token).
+export const findByMpUserId = async (mpUserId: string) => MercadoPagoCredential.findOne({ where: { mp_user_id: mpUserId } });
+
 // Bloquea las credenciales de una cuenta en todas sus sucursales.
 export const lockByMpUserId = async (mpUserId: string, transaction: Transaction) => {
     return MercadoPagoCredential.findAll({ where: { mp_user_id: mpUserId }, lock: transaction.LOCK.UPDATE, transaction });

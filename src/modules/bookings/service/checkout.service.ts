@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type { Transaction } from 'sequelize';
 import sequelize from '../../../config/db';
 import { BadRequestError } from '../../../shared/errors/CustomErrors';
@@ -13,9 +14,11 @@ import * as PaymentRepository from '../repository/paymentBooking.repository';
 import { findPublishedSpace } from './recursosBooking.service';
 import { assertSlotAvailable } from './bookingSlot.service';
 import { resolvePaymentStrategy } from './paymentStrategies';
+import * as BookingGatewayService from './bookingGateway.service';
 import { assertDuration, rangePriceCents, toDayOfWeek, toMinutes } from '../utils/bookingTime';
 import { fromCents } from '../utils/bookingPayments';
 import { emitToSpaceDate, toBookingSlot, toHoldSlot } from '../utils/bookingSocket';
+import { rejectionMessage } from '../utils/gatewayPayments';
 import type { HoldSlotInput } from '../interfaces/holdBooking.interface';
 import type { CheckoutInput } from '../interfaces/checkout.interface';
 
@@ -28,9 +31,11 @@ const priceSlot = async (space: Space, slot: HoldSlotInput, transaction: Transac
     return rangePriceCents(start, end, await HourRepository.findBySpaceAndDay(space.space_id, toDayOfWeek(slot.date), transaction));
 };
 
+const IN_PROCESS_MESSAGE = 'Tu pago está en proceso. Te avisaremos cuando Mercado Pago lo confirme';
+
 /**
  * Convierte los holds activos del cliente en el espacio en un pago PENDING con una reserva PENDING por hold.
- * Franjas y precios salen del servidor; la estrategia del método valida y deja el movimiento inicial.
+ * Franjas y precios salen del servidor. Con pasarela, los holds se conservan hasta conocer el cobro y un rechazo lanza su motivo.
  */
 export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, proof?: Express.Multer.File) => {
     try {
@@ -51,7 +56,7 @@ export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, pr
             for (const slot of slots) prices.push(await priceSlot(space, slot, transaction));
             const amount = fromCents(prices.reduce((sum, cents) => sum + cents, 0));
 
-            const context = { space, paymentType, amount, input, proof, user };
+            const context = { space, paymentType, amount, input, proof, user, reference: randomUUID() };
             await strategy.validate(context, transaction);
 
             const payment = await PaymentRepository.create({
@@ -65,7 +70,7 @@ export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, pr
                 ...draft, payment_id: payment.payment_id, payment_type_id: paymentType.payment_type_id, user_create: user.user_id,
             }, transaction);
 
-            await HoldRepository.destroyByIds(holds.map((hold) => hold.hold_id), transaction);
+            if (!strategy.charge) await HoldRepository.destroyByIds(holds.map((hold) => hold.hold_id), transaction);
             const bookings = [];
             for (const [index, slot] of slots.entries()) {
                 bookings.push(await BookingRepository.create({
@@ -77,12 +82,21 @@ export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, pr
 
             payment.bookings = bookings;
             payment.movements = movement ? [movement] : [];
-            return { payment, slots, message: strategy.message };
+            return { payment, slots, strategy, context };
         });
 
-        result.slots.forEach((slot) => emitToSpaceDate(space.public_id, slot.date, 'hold:released', slot));
-        result.payment.bookings!.forEach((booking) => emitToSpaceDate(space.public_id, booking.booking_date, 'booking:created', toBookingSlot(booking)));
-        return { payment: result.payment, message: result.message };
+        const { payment, strategy, context } = result;
+        if (!strategy.charge) result.slots.forEach((slot) => emitToSpaceDate(space.public_id, slot.date, 'hold:released', slot));
+        payment.bookings!.forEach((booking) => emitToSpaceDate(space.public_id, booking.booking_date, 'booking:created', toBookingSlot(booking)));
+        if (!strategy.charge) return { payment, message: strategy.message };
+
+        const outcome = await strategy.charge(context);
+        await BookingGatewayService.settle(context.reference, outcome);
+        if (outcome.status === 'FAILED') throw new BadRequestError(rejectionMessage(outcome.detail));
+        return {
+            payment: (await PaymentRepository.findWithDetails(payment.payment_id))!,
+            message: outcome.status === 'PAID' ? strategy.message : IN_PROCESS_MESSAGE,
+        };
     } catch (error) {
         if (proof) removePhysicalFile(buildFileUrl(proof));
         throw error;

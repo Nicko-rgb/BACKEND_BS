@@ -3,7 +3,7 @@
  * Saldo pendiente = total_amount - suma(movimientos PAID).
  */
 import { BadRequestError, ConflictError } from '../../../shared/errors/CustomErrors';
-import { CLOSED_BOOKING_STATUSES } from '../interfaces/booking.interface';
+import { CLOSED_BOOKING_STATUSES, OCCUPYING_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import type { BookingPaymentState, BookingStatus, InitialPaymentStatus } from '../interfaces/booking.interface';
 
 export const toCents = (amount: number | string): number => Math.round(Number(amount) * 100);
@@ -141,6 +141,32 @@ export interface CoverageBooking {
     total_amount: string | number;
 }
 
+export interface FundingBooking extends CoverageBooking {
+    booking_date: string;
+    start_time: string;
+}
+
+const isClosed = (status: BookingStatus) => (CLOSED_BOOKING_STATUSES as readonly BookingStatus[]).includes(status);
+
+/**
+ * Reparte lo cobrado entre las reservas que ocupan: primero las cerradas, luego de la más cercana a la más lejana.
+ * Devuelve las PENDING que reciben dinero, aunque sea parte de su precio.
+ */
+export const fundedPendingIds = (bookings: FundingBooking[], paidCents: number): number[] => {
+    let remaining = paidCents;
+    const funded: number[] = [];
+    bookings
+        .filter((booking) => (OCCUPYING_BOOKING_STATUSES as readonly BookingStatus[]).includes(booking.status))
+        .sort((a, b) => Number(isClosed(b.status)) - Number(isClosed(a.status))
+            || a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time))
+        .forEach((booking) => {
+            if (remaining <= 0) return;
+            if (booking.status === 'PENDING') funded.push(booking.booking_id);
+            remaining -= toCents(booking.total_amount);
+        });
+    return funded;
+};
+
 export interface CoverageAmounts {
     missing: string;
     paid: string;
@@ -155,7 +181,7 @@ export const assertClosedCovered = (
     bookings: CoverageBooking[], paidCents: number, currency: string, message: (amounts: CoverageAmounts) => string,
 ): void => {
     const closedCents = bookings
-        .filter((booking) => (CLOSED_BOOKING_STATUSES as readonly BookingStatus[]).includes(booking.status))
+        .filter((booking) => isClosed(booking.status))
         .reduce((sum, booking) => sum + toCents(booking.total_amount), 0);
     if (paidCents >= closedCents) return;
     const money = (cents: number) => `${currency} ${fromCents(cents)}`;
