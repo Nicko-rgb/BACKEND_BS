@@ -246,6 +246,20 @@ const syncPaymentReversal = async (paymentId: string): Promise<void> => {
     });
 };
 
+// Claves de MP_WEBHOOK_SECRET separadas por coma: en preproducción, la de prueba y la productiva.
+const WEBHOOK_SECRETS = (process.env.MP_WEBHOOK_SECRET ?? '').split(',').map((secret) => secret.trim()).filter(Boolean);
+
+// Valida la firma con cada clave; lanza el error de la última si ninguna coincide.
+const validateSignature = ({ xSignature, xRequestId, dataId }: WebhookNotification, secrets = WEBHOOK_SECRETS): void => {
+    const [secret, ...rest] = secrets;
+    try {
+        WebhookSignatureValidator.validate({ xSignature, xRequestId, dataId, secret });
+    } catch (err) {
+        if (err instanceof InvalidWebhookSignatureError && rest.length > 0) return validateSignature({ xSignature, xRequestId, dataId }, rest);
+        throw err;
+    }
+};
+
 /**
  * Entrada del webhook: valida la firma (`MP_WEBHOOK_SECRET`) y despacha por tipo de aviso —
  * `subscription_preapproval` (estado), `subscription_authorized_payment` (cada cobro),
@@ -254,12 +268,7 @@ const syncPaymentReversal = async (paymentId: string): Promise<void> => {
  */
 export const handleWebhook = async ({ dataId, type, action, userId, xSignature, xRequestId }: WebhookNotification): Promise<void> => {
     try {
-        WebhookSignatureValidator.validate({
-            xSignature,
-            xRequestId,
-            dataId,
-            secret: process.env.MP_WEBHOOK_SECRET as string,
-        });
+        validateSignature({ dataId, type, action, userId, xSignature, xRequestId });
     } catch (err) {
         if (err instanceof InvalidWebhookSignatureError) {
             logger.warn(`[MP Webhook] Firma inválida (${err.reason}) — request-id: ${err.requestId}`);

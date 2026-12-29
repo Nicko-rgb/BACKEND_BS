@@ -166,13 +166,13 @@ Entra por `saasWebhook.service.ts`, que valida la firma, y llama a `removeAccoun
 > **Clave secreta:** MP firma los avisos `mp-connect` con la clave de **Modo productivo**, aunque el backend use credenciales de prueba.
 > Comprobado el 2026-12-19: con la clave de prueba respondía 401 (`SignatureMismatch`) y la credencial no se eliminaba; con la productiva, 200.
 
-`MP_WEBHOOK_SECRET` guarda una sola clave:
+Los cobros de reservas de las cuentas conectadas también llegan firmados con la clave productiva (comprobado el 2026-12-29).
+`MP_WEBHOOK_SECRET` acepta varias claves separadas por coma; la firma es válida si coincide con cualquiera:
 
-| Ambiente | Clave | Consecuencia |
-|---|---|---|
-| Producción | Modo productivo | Una sola clave para todos los avisos |
-| Preproducción, probando suscripciones | Modo de prueba | Los avisos `mp-connect` se rechazan: usar **Desconectar** en el panel |
-| Preproducción, probando `mp-connect` | Modo productivo | Los avisos de suscripciones de prueba se rechazarían; volver a la de prueba al terminar |
+| Ambiente | Valor |
+|---|---|
+| Producción | Clave de modo productivo |
+| Preproducción | `clave de modo de prueba,clave de modo productivo`: suscripciones de prueba, `mp-connect` y reservas |
 
 Si el aviso no llega o se rechaza, la cuenta se desconecta cuando el job intente renovarla.
 
