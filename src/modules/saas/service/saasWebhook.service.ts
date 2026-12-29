@@ -15,6 +15,7 @@ import type { Transaction } from 'sequelize';
 import type { SaaSSubscription } from '../database/models';
 import type { Company } from '../../companys/database/models';
 import { removeAccount } from '../../companys/service/mercadoPagoConnection.service';
+import * as BookingGatewayService from '../../bookings/service/bookingGateway.service';
 import type { WebhookNotification } from '../interfaces/webhook.interface';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -248,7 +249,8 @@ const syncPaymentReversal = async (paymentId: string): Promise<void> => {
 /**
  * Entrada del webhook: valida la firma (`MP_WEBHOOK_SECRET`) y despacha por tipo de aviso —
  * `subscription_preapproval` (estado), `subscription_authorized_payment` (cada cobro),
- * `payment` (reembolsos y contracargos) y `mp-connect` (la cuenta de una sucursal retiró la autorización).
+ * `payment` (cobro de una reserva si `user_id` es una cuenta conectada a una sucursal; si no, reembolsos y contracargos
+ * de la plataforma) y `mp-connect` (la cuenta de una sucursal retiró la autorización).
  */
 export const handleWebhook = async ({ dataId, type, action, userId, xSignature, xRequestId }: WebhookNotification): Promise<void> => {
     try {
@@ -275,6 +277,9 @@ export const handleWebhook = async ({ dataId, type, action, userId, xSignature, 
 
     if (type === 'subscription_preapproval') return syncPreapproval(dataId);
     if (type === 'subscription_authorized_payment') return syncRecurringCharge(dataId);
+    if (type === 'payment' && userId && await BookingGatewayService.isSucursalAccount(String(userId))) {
+        return BookingGatewayService.syncPayment(dataId, String(userId));
+    }
     if (type === 'payment') return syncPaymentReversal(dataId);
 
     logger.info(`[MP Webhook] Evento ignorado: ${type}`);

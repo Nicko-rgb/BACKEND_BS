@@ -46,9 +46,9 @@ router.patch('/bookings/:bookingPublicId/status-booking',
 
 /**
  * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/reschedule
- * @desc  Reprograma una reserva pendiente, confirmada, reprogramada o no asistida dentro de su espacio: fecha, horas y
- *        precio (ajusta el total del pago). Salvo la pendiente, pasa a RESCHEDULED y lo cobrado debe cubrirla;
- *        la no asistida debe cambiar de fecha u horario.
+ * @desc  Reprograma una reserva confirmada, reprogramada o no asistida dentro de su espacio: fecha, horas y precio
+ *        (ajusta el total del pago). Pasa a RESCHEDULED y lo cobrado debe cubrirla; la pendiente primero se confirma
+ *        y la no asistida debe cambiar de fecha u horario.
  *        Emite 'booking:released' y 'booking:created', o 'booking:updated' si solo cambia el precio
  * @access booking.confirm; además payment.create si cambia el precio; dentro del alcance del usuario
  */

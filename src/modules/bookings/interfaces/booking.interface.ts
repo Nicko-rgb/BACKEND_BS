@@ -11,8 +11,8 @@ export const OCCUPYING_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETE
 /** Admiten cobros: las vigentes y las completadas (el saldo puede pagarse al terminar). */
 export const PAYABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'COMPLETED'] as const;
 
-/** Se pueden reprogramar; salvo la pendiente, pasan a RESCHEDULED. */
-export const RESCHEDULABLE_BOOKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, 'NO_SHOW'] as const;
+/** Se pueden reprogramar y pasan a RESCHEDULED; la pendiente primero se confirma. */
+export const RESCHEDULABLE_BOOKING_STATUSES = ['CONFIRMED', 'RESCHEDULED', 'NO_SHOW'] as const;
 
 /** Cerradas: comprometen dinero; lo cobrado del pago debe cubrir su precio. */
 export const CLOSED_BOOKING_STATUSES = ['COMPLETED', 'NO_SHOW', 'RESCHEDULED'] as const;

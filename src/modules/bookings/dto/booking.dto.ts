@@ -11,6 +11,7 @@ const toMovementDto = (movement: PaymentMovement) => ({
     amount: movement.amount,
     status: movement.status,
     statusReason: movement.status_reason,
+    gateway: movement.payment_gateway,
     proofUrl: movement.payment_proof_url,
     proofNumber: movement.payment_proof_number,
     paymentDate: movement.payment_date,

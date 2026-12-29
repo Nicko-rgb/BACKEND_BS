@@ -8,4 +8,10 @@ export const checkoutSchema = Joi.object({
         'any.required': 'Elige un método de pago', 'number.base': 'El método de pago no es válido',
     }),
     proofNumber: Joi.string().trim().max(50).empty('').messages({ 'string.max': 'El número de operación admite hasta 50 caracteres' }),
+    // Yape y tarjeta: token de un solo uso del SDK de Mercado Pago y datos del medio de pago.
+    token: Joi.string().trim().max(255).empty(''),
+    paymentMethodId: Joi.string().trim().max(50).empty(''),
+    installments: Joi.number().integer().min(1).max(36),
+    issuerId: Joi.string().trim().max(50).empty(''),
+    payerEmail: Joi.string().trim().email().max(150).empty('').messages({ 'string.email': 'El correo del pagador no es válido' }),
 });

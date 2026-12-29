@@ -14,7 +14,7 @@ const TRANSITIONS: Record<BookingAction, { from: readonly BookingStatus[]; messa
     COMPLETED: { from: MARKABLE_BOOKING_STATUSES, message: 'Solo se pueden marcar como completadas reservas confirmadas o reprogramadas' },
     NO_SHOW: { from: MARKABLE_BOOKING_STATUSES, message: 'Solo se pueden marcar como no asistidas reservas confirmadas o reprogramadas' },
     REJECTED: { from: ACTIVE_BOOKING_STATUSES, message: 'Solo se pueden rechazar reservas pendientes, confirmadas o reprogramadas' },
-    RESCHEDULE: { from: RESCHEDULABLE_BOOKING_STATUSES, message: 'Solo se pueden reprogramar reservas pendientes, confirmadas, reprogramadas o no asistidas' },
+    RESCHEDULE: { from: RESCHEDULABLE_BOOKING_STATUSES, message: 'Solo se pueden reprogramar reservas confirmadas, reprogramadas o no asistidas' },
 };
 
 export const assertTransition = (status: BookingStatus, action: BookingAction): void => {
@@ -33,6 +33,3 @@ export const assertMarkTime = (
         throw new BadRequestError('La reserva aún no empieza: no se puede marcar como no asistida');
     }
 };
-
-// Una confirmada o no asistida que se reprograma pasa a RESCHEDULED; la pendiente sigue pendiente.
-export const rescheduledStatus = (status: BookingStatus): BookingStatus => (status === 'PENDING' ? 'PENDING' : 'RESCHEDULED');

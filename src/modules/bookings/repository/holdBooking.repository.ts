@@ -44,6 +44,12 @@ export const findOwnTouching = (spaceId: number, userId: number, date: string, s
     transaction,
 });
 
+// Holds activos del usuario que se pisan con la franja.
+export const findUserOverlapping = (spaceId: number, userId: number, date: string, start: string, end: string, transaction: Transaction) => BookingHold.findAll({
+    where: { space_id: spaceId, user_id: userId, status: 'ACTIVE', ...overlapWhere(date, start, end) },
+    transaction,
+});
+
 export const create = (data: CreationAttributes<BookingHold>, transaction: Transaction) => BookingHold.create(data, { transaction });
 
 export const updateSlot = (hold: BookingHold, date: string, start: string, end: string, transaction: Transaction) => hold.update(

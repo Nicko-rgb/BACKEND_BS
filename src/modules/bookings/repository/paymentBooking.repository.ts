@@ -57,6 +57,26 @@ export const updateMovement = (movement: PaymentMovement, data: Partial<InferAtt
     movement.update(data, { transaction });
 
 // Movimientos de un pago en orden de registro.
+// Movimiento de Mercado Pago por la external_reference enviada al cobrar.
+export const findGatewayMovement = (reference: string, transaction: Transaction) => PaymentMovement.findOne({
+    where: { transaction_id: reference, payment_gateway: 'MERCADOPAGO' }, transaction,
+});
+
+// Movimientos de Mercado Pago en proceso creados antes de la fecha.
+export const findStaleGatewayMovements = (createdBefore: Date) => PaymentMovement.findAll({
+    where: { status: 'AWAITING_APPROVAL', payment_gateway: 'MERCADOPAGO', created_at: { [Op.lt]: createdBefore } },
+});
+
+export const findById = (paymentId: number) => PaymentBooking.findByPk(paymentId);
+
+// Pago con todas sus reservas y movimientos, para responder al checkout.
+export const findWithDetails = (paymentId: number) => PaymentBooking.findByPk(paymentId, {
+    include: [
+        { association: 'bookings', separate: true, order: [['booking_date', 'ASC'], ['start_time', 'ASC']] },
+        { association: 'movements', separate: true, order: [['movement_id', 'ASC']], include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }] },
+    ],
+});
+
 export const findMovements = (paymentId: number, transaction: Transaction) => PaymentMovement.findAll({
     where: { payment_id: paymentId }, order: [['movement_id', 'ASC']], transaction,
 });
