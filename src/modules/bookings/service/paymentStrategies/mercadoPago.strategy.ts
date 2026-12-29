@@ -48,7 +48,9 @@ const mercadoPagoStrategy = (label: string, paymentMethodId: (context: CheckoutC
             return toGatewayOutcome(response);
         } catch (error) {
             const status = Number(readErrorProp(error, 'status'));
-            logger.warn(`[MP Reservas] Cobro ${reference} sin respuesta válida (HTTP ${status || 'N/A'})`);
+            logger.warn(`[MP Reservas] Cobro ${reference} sin respuesta válida (HTTP ${status || 'N/A'})`, {
+                message: readErrorProp(error, 'message'), cause: readErrorProp(error, 'cause'),
+            });
             const found = await findByReference(payments, reference).catch(() => null);
             if (found) return toGatewayOutcome(found);
             return status >= 400 && status < 500 ? failedOutcome(null) : inProcessOutcome;
