@@ -7,7 +7,7 @@ import { toErrorMessage } from '../../../shared/errors/errorUtils';
 import { decrypt } from '../../../shared/utils/encryption';
 import * as MercadoPagoCredentialRepository from '../../companys/repository/mercadoPagoCredential.repository';
 import type { MercadoPagoCredential } from '../../companys/database/models';
-import type { Booking } from '../database/models';
+import type { Booking, PaymentMovement } from '../database/models';
 import * as BookingRepository from '../repository/bookingAdmin.repository';
 import * as HoldRepository from '../repository/holdBooking.repository';
 import * as PaymentRepository from '../repository/paymentBooking.repository';
@@ -108,15 +108,28 @@ export const syncPayment = async (gatewayPaymentId: string, mpUserId: string) =>
     await settle(payment.external_reference, toGatewayOutcome(payment));
 };
 
-/** Cobros EN PROCESO sin resolver hace más de 15 min: los consulta a Mercado Pago; si el pago no existe, el cobro falló. */
+/**
+ * Consulta a Mercado Pago un cobro EN PROCESO y lo liquida: por id si ya se conoce, si no por external_reference.
+ * Solo si no hay id y la búsqueda no encuentra el pago, el cobro se da por fallido.
+ */
+const reconcileMovement = async (movement: PaymentMovement, sucursalId: number) => {
+    const reference = movement.transaction_id!;
+    const payments = await sucursalPayments(sucursalId);
+    const found = movement.payment_reference
+        ? await payments.get({ id: movement.payment_reference })
+        : await findByReference(payments, reference);
+    logger.info(`[MP Reservas] Consulta del cobro ${reference}: ${found ? `pago ${found.id} ${found.status}` : 'sin pago en Mercado Pago'}`);
+    await settle(reference, found ? toGatewayOutcome(found) : failedOutcome(null));
+};
+
+/** Cobros EN PROCESO sin resolver hace más de 15 min: los consulta a Mercado Pago y los liquida. */
 export const reconcileStale = async (): Promise<number> => {
     const movements = await PaymentRepository.findStaleGatewayMovements(new Date(Date.now() - STALE_MINUTES * 60000));
     for (const movement of movements) {
         const payment = await PaymentRepository.findById(movement.payment_id);
         if (!payment || !movement.transaction_id) continue;
         try {
-            const found = await findByReference(await sucursalPayments(payment.sucursal_id), movement.transaction_id);
-            await settle(movement.transaction_id, found ? toGatewayOutcome(found) : failedOutcome(null));
+            await reconcileMovement(movement, payment.sucursal_id);
         } catch (error: unknown) {
             logger.error(`[MP Reservas] No se pudo consultar el cobro ${movement.transaction_id}`, { error: toErrorMessage(error) });
         }

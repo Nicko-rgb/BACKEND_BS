@@ -110,7 +110,10 @@ export const confirmFunded = async (paymentId: number, userId: number | null, tr
     const bookings = await BookingRepository.findByPaymentId(paymentId, transaction);
     const movements = await PaymentRepository.findMovements(paymentId, transaction);
     const funded = fundedPendingIds(bookings, sumCents(movements, 'PAID'));
-    if (funded.length > 0) await BookingRepository.confirmPendingByIds(funded, userId, transaction);
+    if (funded.length === 0) return;
+    await BookingRepository.confirmPendingByIds(funded, userId, transaction);
+    const confirmed = (await BookingRepository.findWithSpaceByPaymentId(paymentId, transaction)).filter((item) => funded.includes(item.booking_id));
+    transaction.afterCommit(() => confirmed.forEach((item) => emitToSpaceDate(item.space!.public_id, item.booking_date, 'booking:updated', toBookingSlot(item))));
 };
 
 // Libera la reserva y resta su precio del pago; los cobros se conservan y pueden confirmar a las siguientes.
