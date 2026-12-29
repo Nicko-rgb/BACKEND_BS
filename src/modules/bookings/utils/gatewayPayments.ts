@@ -30,7 +30,7 @@ const REJECTION_MESSAGES: Record<string, string> = {
 
 // Mensaje para el cliente según el status_detail de Mercado Pago.
 export const rejectionMessage = (detail: string | null) =>
-    `${(detail && REJECTION_MESSAGES[detail]) || 'El pago fue rechazado'}. Tus horarios siguen reservados: intenta de nuevo o elige otro método`;
+    `${(detail && REJECTION_MESSAGES[detail]) || 'El pago fue rechazado'}. Intenta de nuevo o elige otro método`;
 
 // Pago de Mercado Pago → resultado del cobro; reembolsos y contracargos no cambian un cobro en proceso.
 export const toGatewayOutcome = (payment: GatewayPayment): GatewayOutcome => ({
