@@ -45,7 +45,7 @@ const FIELD_DEST: Record<string, FieldDestination> = {
     yape_qr: { folder: 'companys', sub: 'accounts' },
     plin_qr: { folder: 'companys', sub: 'accounts' },
     qr_image: { folder: 'companys', sub: 'accounts' },
-    payment_proof: { folder: 'bookings', sub: 'proof', formats: imageFormats, maxSizeMB: 5, maxFields: 5 },
+    payment_proof: { folder: 'bookings', sub: 'proof', formats: imageFormats, maxSizeMB: 5, maxFields: 10 },
     media: { folder: 'companys', sub: 'spaces' },
     document: { folder: 'docs', sub: '' },
 };
