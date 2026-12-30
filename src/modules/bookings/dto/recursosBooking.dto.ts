@@ -116,6 +116,7 @@ export const toSpaceScheduleDto = ({ space, hours }: SpaceSchedule) => {
             closingTime: toShortTime(config?.closing_time),
             timeZone: sucursal?.country?.time_zone ?? null,
             currency: toCurrencyDto(sucursal?.country),
+            minDepositPercent: config?.min_deposit_percent ?? null,
         },
         week: DAYS_OF_WEEK.map((dayOfWeek) => ({
             dayOfWeek,
@@ -126,11 +127,11 @@ export const toSpaceScheduleDto = ({ space, hours }: SpaceSchedule) => {
     };
 };
 
-/** Franjas ocupadas ordenadas por fecha y hora; los holds incluyen su vencimiento e isMine para los del usuario. */
+/** Franjas ocupadas ordenadas por fecha y hora; las reservas con su estado, los holds con su vencimiento e isMine para los del usuario. */
 export const toSpaceOccupancyDto = ({ bookings, holds, userId }: SpaceOccupancy) => [
-    ...bookings.map((booking) => ({ date: booking.booking_date, ...toRange(booking), type: 'BOOKING', expiresAt: null, isMine: false })),
+    ...bookings.map((booking) => ({ date: booking.booking_date, ...toRange(booking), type: 'BOOKING', status: booking.status, expiresAt: null, isMine: false })),
     ...holds.map((hold) => ({
-        date: hold.booking_date, ...toRange(hold), type: 'HOLD', expiresAt: hold.expires_at,
+        date: hold.booking_date, ...toRange(hold), type: 'HOLD', status: null, expiresAt: hold.expires_at,
         isMine: userId !== null && String(hold.user_id) === String(userId),
     })),
 ].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));

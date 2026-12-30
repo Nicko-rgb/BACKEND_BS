@@ -4,16 +4,16 @@ import { readErrorProp } from '../../../../shared/errors/errorUtils';
 import * as MercadoPagoCredentialRepository from '../../../companys/repository/mercadoPagoCredential.repository';
 import { findByReference, sucursalPayments } from '../bookingGateway.service';
 import { GATEWAY, failedOutcome, inProcessOutcome, toGatewayOutcome } from '../../utils/gatewayPayments';
-import type { CheckoutContext, PaymentStrategy } from '../../interfaces/checkout.interface';
+import type { PaymentContext, PaymentStrategy } from '../../interfaces/checkout.interface';
 
 // Correo del cliente; con credenciales de prueba de la Payments API no puede ser de una cuenta de prueba.
-const payerEmail = ({ input, user }: CheckoutContext) => input.payerEmail || user.email;
+const payerEmail = ({ input, user }: PaymentContext) => input.payerEmail || user.email;
 
 /**
  * Cobro con la cuenta de Mercado Pago de la sucursal: el movimiento nace EN PROCESO y `charge` cobra con el token del SDK.
  * Sin respuesta de Mercado Pago busca el pago por external_reference; si no aparece, queda en proceso para el webhook o el job.
  */
-const mercadoPagoStrategy = (label: string, paymentMethodId: (context: CheckoutContext) => string | undefined): PaymentStrategy => ({
+const mercadoPagoStrategy = (label: string, paymentMethodId: (context: PaymentContext) => string | undefined): PaymentStrategy => ({
     message: 'Pago aprobado. Tu reserva está confirmada',
     validate: async (context, transaction) => {
         if (!await MercadoPagoCredentialRepository.findBySucursalId(context.space.sucursal_id, transaction)) {

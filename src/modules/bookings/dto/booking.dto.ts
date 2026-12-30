@@ -81,7 +81,6 @@ export const toAdminOccupancyDto = ({ bookings, holds }: { bookings: Booking[]; 
         ...toBookingSlot(booking), type: 'BOOKING', expiresAt: null,
         publicId: booking.public_id,
         clientName: [booking.payment?.user?.first_name, booking.payment?.user?.last_name].filter(Boolean).join(' ') || null,
-        status: booking.status,
         price: booking.total_amount,
         currency: booking.payment?.moneda ?? null,
     })),

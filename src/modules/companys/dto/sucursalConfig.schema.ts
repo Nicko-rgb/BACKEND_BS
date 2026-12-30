@@ -37,6 +37,12 @@ export const saveSucursalConfigSchema = Joi.object({
         'number.base': 'El precio mínimo debe ser un número',
         'number.min': 'El precio mínimo debe ser mayor o igual a 0',
     }),
+    min_deposit_percent: Joi.number().integer().min(1).max(99).allow(null).messages({
+        'number.base': 'El adelanto mínimo debe ser un número',
+        'number.integer': 'El adelanto mínimo debe ser un porcentaje entero',
+        'number.min': 'El adelanto mínimo debe ser al menos 1 %',
+        'number.max': 'El adelanto mínimo debe ser menor a 100 %; para cobrar todo, desactiva los adelantos',
+    }),
     features: Joi.string().trim().max(2000).allow('', null).messages({
         'string.max': 'Las características no pueden superar 2000 caracteres',
     }),

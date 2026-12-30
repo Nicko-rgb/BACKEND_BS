@@ -1,18 +1,18 @@
 import type { Transaction } from 'sequelize';
 import sequelize from '../../../config/db';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../../shared/errors/CustomErrors';
-import { assertEntityAccess } from '../../../shared/utils/accessScope';
 import type { AuthenticatedUser } from '../../../shared/types/auth';
 import * as BookingRepository from '../repository/bookingAdmin.repository';
 import * as PaymentRepository from '../repository/paymentBooking.repository';
 import * as RecursosBookingRepository from '../repository/recursosBooking.repository';
 import * as SpaceRepository from '../../companys/repository/space.repository';
+import * as SucursalConfigRepository from '../../companys/repository/sucursalConfig.repository';
 import { resolveSpaceByIdForUser, resolveSpaceForUser } from '../../companys/service/entityResolver.service';
 import * as UserManageBookingService from '../../users/service/userManageBooking.service';
 import { assertNoActiveHold, assertSlotAvailable } from './bookingSlot.service';
 import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import type {
-    AdminBookingStatus, BookingStatus, CreateManualBookingInput, RegisterBookingPaymentInput, PaymentChannel,
+    AdminBookingStatus, BookingStatus, CreateManualBookingInput, RegisterBookingPaymentInput, PaymentChannel, MovementOrigin,
     RescheduleBookingInput, UpdateBookingStatusInput, UpdateMovementStatusInput,
 } from '../interfaces/booking.interface';
 import type { Booking, PaymentBooking } from '../database/models';
@@ -20,7 +20,7 @@ import type { AdminOccupancyQuery } from '../interfaces/recursosBooking.interfac
 import { assertDuration, toMinutes } from '../utils/bookingTime';
 import { assertMarkTime, assertTransition } from '../utils/bookingStatus';
 import { emitToSpaceDate, toBookingSlot } from '../utils/bookingSocket';
-import { assertClosedCovered, assertRejectable, fundedPendingIds, collectedState, fromCents, planCollection, planInitialCollection, planPriceChange, planRelease, sumCents, summarizePayments, toCents } from '../utils/bookingPayments';
+import { assertClosedCovered, assertMinDeposit, assertRejectable, fundedPendingIds, collectedState, fromCents, planCollection, planInitialCollection, planPriceChange, planRelease, sumCents, toCents } from '../utils/bookingPayments';
 import type { CollectionPlan, CoverageAmounts } from '../utils/bookingPayments';
 
 const NO_SHOW_REASON = 'Liberada automáticamente: el cliente no llegó a tiempo';
@@ -54,9 +54,9 @@ const findPaymentType = async (paymentTypeId: number, countryId: number, transac
 };
 
 // Registra el dinero recibido por el usuario.
-const collect = (paymentId: number, paymentTypeId: number, channel: PaymentChannel, { cents }: CollectionPlan, user: AuthenticatedUser, transaction: Transaction) =>
+const collect = (paymentId: number, paymentTypeId: number, channel: PaymentChannel, origin: MovementOrigin, { cents }: CollectionPlan, user: AuthenticatedUser, transaction: Transaction) =>
     PaymentRepository.createMovement({
-        payment_id: paymentId, payment_type_id: paymentTypeId, channel,
+        payment_id: paymentId, payment_type_id: paymentTypeId, channel, origin,
         amount: fromCents(cents), status: 'PAID', payment_date: new Date(),
         received_by: user.user_id, user_create: user.user_id,
     }, transaction);
@@ -145,6 +145,10 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
         // Serializa las altas manuales del espacio y sus cambios de horario.
         const space = await resolveSpaceForUser(spacePublicId, user, transaction);
         const country = await findCountry(space.sucursal_id, transaction);
+        if (data.payment_status === 'DEPOSIT') {
+            const config = await SucursalConfigRepository.findBySucursalId(space.sucursal_id, transaction);
+            assertMinDeposit(toCents(data.total_amount), collection!.cents, config?.min_deposit_percent ?? null, country.iso_currency);
+        }
 
         const slot = { date: data.booking_date, startTime: data.start_time, endTime: data.end_time };
         assertDuration(toMinutes(slot.startTime), toMinutes(slot.endTime), space.minimum_booking_minutes, space.maximum_booking_minutes);
@@ -162,7 +166,7 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
 
         if (collection) {
             const paymentType = await findPaymentType(data.payment_type_id!, country.country_id, transaction);
-            await collect(payment.payment_id, paymentType.payment_type_id, data.channel!, collection, user, transaction);
+            await collect(payment.payment_id, paymentType.payment_type_id, data.channel!, 'CHECKOUT', collection, user, transaction);
         }
 
         const booking = await BookingRepository.create({
@@ -183,7 +187,6 @@ export const create = async (spacePublicId: string, data: CreateManualBookingInp
 export const registerPayment = async (bookingPublicId: string, data: RegisterBookingPaymentInput, user: AuthenticatedUser) => {
     return await sequelize.transaction(async (transaction) => {
         const { booking, space, payment } = await lockBooking(bookingPublicId, user, transaction);
-        await assertManualPayment(payment.payment_id, 'Este pago se cobra con Mercado Pago: no admite cobros manuales', transaction);
         if (!(PAYABLE_BOOKING_STATUSES as readonly string[]).includes(booking.status)) {
             throw new BadRequestError('Solo se pueden registrar pagos en reservas vigentes o completadas');
         }
@@ -192,10 +195,9 @@ export const registerPayment = async (bookingPublicId: string, data: RegisterBoo
         const paymentType = await findPaymentType(data.payment_type_id, country.country_id, transaction);
 
         const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
-        const { paidAmount } = summarizePayments(payment.total_amount, movements);
-        const collection = planCollection(toCents(payment.total_amount), toCents(paidAmount), toCents(data.amount));
+        const collection = planCollection(toCents(payment.total_amount), sumCents(movements, 'PAID'), toCents(data.amount), sumCents(movements, 'AWAITING_APPROVAL'));
 
-        await collect(payment.payment_id, paymentType.payment_type_id, data.channel, collection, user, transaction);
+        await collect(payment.payment_id, paymentType.payment_type_id, data.channel, 'BALANCE', collection, user, transaction);
         await PaymentRepository.update(payment, { status: collection.state, user_update: user.user_id }, transaction);
         await confirmFunded(payment.payment_id, user.user_id, transaction);
 
@@ -365,14 +367,6 @@ export const getDetail = async (bookingPublicId: string, user: AuthenticatedUser
     if (!booking) throw new NotFoundError('Reserva no encontrada');
     await resolveSpaceByIdForUser(booking.space_id, user);
     return booking;
-};
-
-// Pago completo para el ticket; 403 si su sucursal está fuera del alcance.
-export const getTicket = async (receiptNumber: string, user: AuthenticatedUser) => {
-    const payment = await PaymentRepository.findTicketByReceipt(receiptNumber);
-    if (!payment) throw new NotFoundError('Ticket no encontrado');
-    await assertEntityAccess(user, payment.sucursal_id);
-    return payment;
 };
 
 // Reservas vigentes y holds activos del espacio entre dos fechas.

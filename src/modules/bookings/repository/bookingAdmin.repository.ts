@@ -53,7 +53,7 @@ export const findByPaymentId = (paymentId: number, transaction: Transaction) => 
 
 // Reservas del pago que conservan su horario y su precio.
 // Reservas del pago con el public_id de su espacio, para avisar por socket.
-export const findWithSpaceByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findAll({
+export const findWithSpaceByPaymentId = (paymentId: number, transaction?: Transaction) => Booking.findAll({
     where: { payment_id: paymentId },
     include: [{ association: 'space', attributes: ['space_id', 'public_id'] }],
     transaction,

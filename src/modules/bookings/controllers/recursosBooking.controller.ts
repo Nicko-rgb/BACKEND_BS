@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import * as RecursosBookingService from '../service/recursosBooking.service';
 import { toPaymentMethodDto, toSpaceOccupancyDto, toSpaceScheduleDto, toSucursalBookingDetailDto, toSucursalBookingDto } from '../dto/recursosBooking.dto';
 import { toPaginationMeta } from '../../../shared/utils/paginate';
+import { toTicketDto } from '../dto/booking.dto';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 import type { SucursalBookingListQuery } from '../../companys/interfaces/sucursalBooking.interface';
 import type { OccupancyQuery } from '../interfaces/recursosBooking.interface';
@@ -31,4 +32,9 @@ export const getSpaceOccupancy = async (req: Request, res: Response) => {
 export const getPaymentMethods = async (req: Request, res: Response) => {
     const methods = await RecursosBookingService.getPaymentMethods(String(req.params.publicId), Boolean(req.user));
     return ApiResponse.ok(res, methods.map(toPaymentMethodDto), 'Métodos de pago obtenidos');
+};
+
+export const getTicket = async (req: Request, res: Response) => {
+    const payment = await RecursosBookingService.getTicket(String(req.params.receiptNumber), req.user!);
+    return ApiResponse.ok(res, toTicketDto(payment), 'Ticket obtenido exitosamente');
 };

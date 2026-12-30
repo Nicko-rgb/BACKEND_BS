@@ -15,5 +15,6 @@ export interface SaveSucursalConfigInput {
     opening_time?: string | null;
     closing_time?: string | null;
     min_price?: number | null;
+    min_deposit_percent?: number | null;
     features?: string | null;
 }

@@ -28,6 +28,7 @@ export class Configuration extends Model<InferAttributes<Configuration>, InferCr
     declare opening_time: string | null;
     declare closing_time: string | null;
     declare min_price: string | null;
+    declare min_deposit_percent: number | null;
     declare features: string | null;
     declare user_create: number;
     declare user_update: number | null;
@@ -109,6 +110,11 @@ Configuration.init({
         type: DataTypes.DECIMAL(10, 2),
         allowNull: true,
         comment: 'Precio mínimo de la sucursal'
+    },
+    min_deposit_percent: {
+        type: DataTypes.SMALLINT,
+        allowNull: true,
+        comment: 'Porcentaje mínimo de adelanto (1-99) para reservas del portal; NULL = solo pago completo'
     },
     features: {
         type: DataTypes.TEXT,

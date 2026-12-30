@@ -21,6 +21,7 @@ export const toSucursalConfigDto = (configuration: Configuration) => {
         openingTime: configuration.opening_time ? configuration.opening_time.slice(0, 5) : null,
         closingTime: configuration.closing_time ? configuration.closing_time.slice(0, 5) : null,
         minPrice: configuration.min_price,
+        minDepositPercent: configuration.min_deposit_percent,
         features: configuration.features,
     };
 };

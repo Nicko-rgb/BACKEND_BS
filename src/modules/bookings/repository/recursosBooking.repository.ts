@@ -9,7 +9,7 @@ export const findActiveBookings = (spaceId: number, startDate: string, endDate: 
         booking_date: { [Op.between]: [startDate, endDate] },
         status: { [Op.in]: [...OCCUPYING_BOOKING_STATUSES] },
     },
-    attributes: ['booking_date', 'start_time', 'end_time'],
+    attributes: ['booking_date', 'start_time', 'end_time', 'status'],
     order: [['booking_date', 'ASC'], ['start_time', 'ASC']],
 });
 

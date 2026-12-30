@@ -5,8 +5,11 @@ import * as MercadoPagoCredentialRepository from '../../companys/repository/merc
 import * as MediaRepository from '../../system/repository/media.repository';
 import * as PaymentTypeRepository from '../../system/repository/paymentType.repository';
 import * as RecursosBookingRepository from '../repository/recursosBooking.repository';
+import * as PaymentRepository from '../repository/paymentBooking.repository';
 import { isCashType, isMercadoPagoType } from '../../companys/utils/paymentMethod';
 import { NotFoundError } from '../../../shared/errors/CustomErrors';
+import { assertEntityAccess } from '../../../shared/utils/accessScope';
+import type { AuthenticatedUser } from '../../../shared/types/auth';
 import type { SucursalBookingDetail, SucursalBookingListQuery } from '../../companys/interfaces/sucursalBooking.interface';
 import type { OccupancyQuery, PaymentMethod, SpaceOccupancy, SpaceSchedule } from '../interfaces/recursosBooking.interface';
 
@@ -70,4 +73,13 @@ export const getPaymentMethods = async (publicId: string, hasSession: boolean): 
         const account = accounts.find((item) => String(item.payment_type_id) === String(type.payment_type_id));
         return account ? [{ type, account: hasSession ? account : null, publicKey: null }] : [];
     });
+};
+
+// Ticket de un pago: el cliente del portal solo ve los suyos (si no, 404); el panel, los de sucursales en su alcance.
+export const getTicket = async (receiptNumber: string, user: AuthenticatedUser) => {
+    const payment = await PaymentRepository.findTicketByReceipt(receiptNumber);
+    const isClient = user.app === 'booking';
+    if (!payment || (isClient && Number(payment.user_id) !== Number(user.user_id))) throw new NotFoundError('Ticket no encontrado');
+    if (!isClient) await assertEntityAccess(user, payment.sucursal_id);
+    return payment;
 };

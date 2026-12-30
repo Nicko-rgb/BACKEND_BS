@@ -123,7 +123,7 @@ export const findPublishedSpace = async (spacePublicId: string) => Space.findOne
             },
             include: [
                 { association: 'country', attributes: ['country_id', 'iso_currency', 'currency', 'currency_simbol', 'time_zone'] },
-                { association: 'sucursalConfiguration', attributes: ['opening_time', 'closing_time'] },
+                { association: 'sucursalConfiguration', attributes: ['opening_time', 'closing_time', 'min_deposit_percent'] },
             ],
         },
     ],

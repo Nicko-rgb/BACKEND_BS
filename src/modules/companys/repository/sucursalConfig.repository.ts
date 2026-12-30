@@ -18,6 +18,6 @@ export const update = async (configuration: Configuration, data: Partial<InferAt
 export const findSchedulesByTenantId = async (tenantId: string) => {
     return Configuration.findAll({
         where: { tenant_id: tenantId },
-        attributes: ['sucursal_id', 'opening_time', 'closing_time'],
+        attributes: ['sucursal_id', 'opening_time', 'closing_time', 'min_deposit_percent'],
     });
 };
