@@ -16,9 +16,9 @@ import { assertSlotAvailable } from './bookingSlot.service';
 import { resolvePaymentStrategy } from './paymentStrategies';
 import * as BookingGatewayService from './bookingGateway.service';
 import { assertDuration, rangePriceCents, toDayOfWeek, toMinutes } from '../utils/bookingTime';
-import { fromCents } from '../utils/bookingPayments';
+import { assertMinDeposit, fromCents, toCents } from '../utils/bookingPayments';
 import { emitToSpaceDate, toBookingSlot, toHoldSlot } from '../utils/bookingSocket';
-import { rejectionMessage } from '../utils/gatewayPayments';
+import { IN_PROCESS_MESSAGE, rejectionMessage } from '../utils/gatewayPayments';
 import type { HoldSlotInput } from '../interfaces/holdBooking.interface';
 import type { CheckoutInput } from '../interfaces/checkout.interface';
 
@@ -31,7 +31,18 @@ const priceSlot = async (space: Space, slot: HoldSlotInput, transaction: Transac
     return rangePriceCents(start, end, await HourRepository.findBySpaceAndDay(space.space_id, toDayOfWeek(slot.date), transaction));
 };
 
-const IN_PROCESS_MESSAGE = 'Tu pago está en proceso. Te avisaremos cuando Mercado Pago lo confirme';
+const DEPOSIT_PAID_MESSAGE = 'Adelanto aprobado. Paga el saldo antes de la hora de inicio de tus reservas';
+
+// Centavos a cobrar ahora: el total, o un adelanto desde el mínimo de la sucursal (null = solo pago completo).
+const resolveChargeCents = (totalCents: number, requested: number | undefined, percent: number | null, currency: string) => {
+    if (requested === undefined) return totalCents;
+    const cents = toCents(requested);
+    if (cents > totalCents) throw new BadRequestError('El monto supera el total de tus reservas');
+    if (cents === totalCents) return totalCents;
+    if (percent == null) throw new BadRequestError('Esta sucursal solo acepta el pago completo');
+    assertMinDeposit(totalCents, cents, percent, currency);
+    return cents;
+};
 
 /**
  * Convierte los holds activos del cliente en el espacio en un pago PENDING con una reserva PENDING por hold.
@@ -54,20 +65,23 @@ export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, pr
             const slots = holds.map(toHoldSlot);
             const prices: number[] = [];
             for (const slot of slots) prices.push(await priceSlot(space, slot, transaction));
-            const amount = fromCents(prices.reduce((sum, cents) => sum + cents, 0));
+            const totalCents = prices.reduce((sum, cents) => sum + cents, 0);
+            const total = fromCents(totalCents);
+            const percent = space.sucursal!.sucursalConfiguration?.min_deposit_percent ?? null;
+            const amount = fromCents(resolveChargeCents(totalCents, input.amount, percent, country.iso_currency));
 
-            const context = { space, paymentType, amount, input, proof, user, reference: randomUUID() };
+            const context = { space, paymentType, total, amount, input, proof, user, reference: randomUUID() };
             await strategy.validate(context, transaction);
 
             const payment = await PaymentRepository.create({
                 tenant_id: space.tenant_id, sucursal_id: space.sucursal_id, user_id: user.user_id,
-                total_amount: amount, moneda: country.iso_currency, status: 'PENDING',
+                total_amount: total, moneda: country.iso_currency, status: 'PENDING',
                 user_create: user.user_id, user_update: null,
             }, transaction);
 
             const draft = strategy.movement(context);
             const movement = draft && await PaymentRepository.createMovement({
-                ...draft, payment_id: payment.payment_id, payment_type_id: paymentType.payment_type_id, user_create: user.user_id,
+                ...draft, payment_id: payment.payment_id, payment_type_id: paymentType.payment_type_id, origin: 'CHECKOUT', user_create: user.user_id,
             }, transaction);
 
             if (!strategy.charge) await HoldRepository.destroyByIds(holds.map((hold) => hold.hold_id), transaction);
@@ -95,7 +109,7 @@ export const checkout = async (input: CheckoutInput, user: AuthenticatedUser, pr
         if (outcome.status === 'FAILED') throw new BadRequestError(rejectionMessage(outcome.detail));
         return {
             payment: (await PaymentRepository.findWithDetails(payment.payment_id))!,
-            message: outcome.status === 'PAID' ? strategy.message : IN_PROCESS_MESSAGE,
+            message: outcome.status !== 'PAID' ? IN_PROCESS_MESSAGE : context.amount === context.total ? strategy.message : DEPOSIT_PAID_MESSAGE,
         };
     } catch (error) {
         if (proof) removePhysicalFile(buildFileUrl(proof));

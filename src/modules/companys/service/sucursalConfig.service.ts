@@ -64,6 +64,7 @@ export const saveBySucursalPublicId = async (sucursalPublicId: string, data: Sav
         closing_time: closingTime,
         // DECIMAL(10,2) viaja como string en pg — el schema valida number, se convierte acá.
         min_price: data.min_price != null ? String(data.min_price) : null,
+        min_deposit_percent: data.min_deposit_percent ?? null,
         features: data.features || null,
     };
 

@@ -49,7 +49,7 @@ const releaseClientHolds = async (bookings: Booking[], userId: number, transacti
 /**
  * Aplica el resultado de un cobro de Mercado Pago a su movimiento EN PROCESO (idempotente).
  * PAID: cobra y confirma las reservas que cubre. EN PROCESO: guarda el pago. Ambos liberan los holds del cliente.
- * FAILED: rechaza las reservas y anula el pago; los holds siguen para reintentar.
+ * FAILED: falla el cobro; si nació con las reservas (CHECKOUT) además las rechaza y anula el pago.
  */
 export const settle = async (reference: string, outcome: GatewayOutcome) => {
     const result = await sequelize.transaction(async (transaction) => {
@@ -71,6 +71,7 @@ export const settle = async (reference: string, outcome: GatewayOutcome) => {
         }
         if (outcome.status === 'FAILED') {
             await PaymentRepository.updateMovement(movement, { ...gatewayFields, status: 'FAILED', status_reason: rejectionMessage(outcome.detail) }, transaction);
+            if (movement.origin === 'BALANCE') return { status: outcome.status, bookings: [], holds: [] };
             for (const booking of bookings) await BookingRepository.update(booking, { status: 'REJECTED', cancellation_reason: REJECTED_REASON }, transaction);
             await PaymentRepository.update(payment, { status: 'CANCELED', total_amount: '0.00' }, transaction);
             return { status: outcome.status, bookings, holds: [] };

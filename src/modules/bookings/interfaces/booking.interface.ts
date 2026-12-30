@@ -33,6 +33,10 @@ export const ADMIN_MOVEMENT_STATUSES = ['PAID', 'FAILED', 'REFUNDED'] as const;
 export const PAYMENT_CHANNELS = ['ONLINE', 'PRESENCIAL'] as const;
 export type PaymentChannel = typeof PAYMENT_CHANNELS[number];
 
+/** Origen de un cobro: CHECKOUT nace con las reservas (su rechazo las anula); BALANCE paga el saldo (su rechazo solo falla el cobro). */
+export const MOVEMENT_ORIGINS = ['CHECKOUT', 'BALANCE'] as const;
+export type MovementOrigin = typeof MOVEMENT_ORIGINS[number];
+
 /**
  * Cómo llega el pago al registrar la reserva manual:
  *   PENDING → no se cobró nada; todo el total queda pendiente.

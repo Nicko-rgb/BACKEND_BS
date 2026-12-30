@@ -118,8 +118,3 @@ export const rescheduleBookingSchema = Joi.object({
     end_time: endTimeSchema.required(),
     total_amount: amountSchema('El precio').required(),
 }).custom((value, helpers) => (value.end_time <= value.start_time ? helpers.message({ custom: TIME_ORDER_MESSAGE }) : value));
-
-// Código de recibo: 8 caracteres del alfabeto de idReceipt (sin 0, 1, I, L, O).
-export const ticketParamsSchema = Joi.object({
-    receiptNumber: Joi.string().pattern(/^[2-9A-HJKMNP-Z]{8}$/).required(),
-});

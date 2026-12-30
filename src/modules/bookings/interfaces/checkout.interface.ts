@@ -4,9 +4,11 @@ import type { Space } from '../../companys/database/models';
 import type { PaymentType } from '../../system/database/models';
 import type { PaymentMovement } from '../database/models';
 
-export interface CheckoutInput {
-    spacePublicId: string;
+// Método de pago y datos que manda el cliente, en el checkout o al pagar el saldo.
+export interface PaymentDetailsInput {
     paymentTypeId: number;
+    /** Monto a pagar ahora. Checkout: sin él se paga el total, menor al total = adelanto. Saldo: sin él se paga lo que falta. */
+    amount?: number;
     proofNumber?: string;
     /** Token de un solo uso que generó el SDK de Mercado Pago (Yape o tarjeta). */
     token?: string;
@@ -16,12 +18,19 @@ export interface CheckoutInput {
     payerEmail?: string;
 }
 
+export interface CheckoutInput extends PaymentDetailsInput {
+    spacePublicId: string;
+}
+
 // Lo que recibe la estrategia del método para validar y armar el cobro.
-export interface CheckoutContext {
+export interface PaymentContext {
     space: Space;
     paymentType: PaymentType;
+    /** Total del pago (todas las reservas). */
+    total: string;
+    /** Lo que se cobra ahora: el total o un adelanto. */
     amount: string;
-    input: CheckoutInput;
+    input: PaymentDetailsInput;
     proof?: Express.Multer.File;
     user: AuthenticatedUser;
     /** external_reference del cobro en línea: une el movimiento con el pago de Mercado Pago. */
@@ -39,16 +48,16 @@ export interface GatewayOutcome {
     response: unknown;
 }
 
-// Movimiento inicial que arma la estrategia; el pago, el tipo y el autor los pone el checkout.
-export type MovementDraft = Omit<CreationAttributes<PaymentMovement>, 'payment_id' | 'payment_type_id' | 'user_create'>;
+// Movimiento que arma la estrategia; el pago, el tipo, el origen y el autor los pone el servicio.
+export type MovementDraft = Omit<CreationAttributes<PaymentMovement>, 'payment_id' | 'payment_type_id' | 'origin' | 'user_create'>;
 
 export interface PaymentStrategy {
     /** Mensaje para el cliente cuando el checkout termina. */
     message: string;
     /** Lanza un error si la sucursal no cobra con este método o faltan datos del cliente. */
-    validate(context: CheckoutContext, transaction: Transaction): Promise<void>;
+    validate(context: PaymentContext, transaction: Transaction): Promise<void>;
     /** Movimiento inicial del pago, o null si el dinero se recibe después. */
-    movement(context: CheckoutContext): MovementDraft | null;
+    movement(context: PaymentContext): MovementDraft | null;
     /** Solo pasarelas: cobra fuera de la transacción, después de asegurar las reservas. */
-    charge?(context: CheckoutContext): Promise<GatewayOutcome>;
+    charge?(context: PaymentContext): Promise<GatewayOutcome>;
 }

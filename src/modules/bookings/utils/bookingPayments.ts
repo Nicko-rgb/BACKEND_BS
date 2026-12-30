@@ -9,19 +9,30 @@ import type { BookingPaymentState, BookingStatus, InitialPaymentStatus } from '.
 export const toCents = (amount: number | string): number => Math.round(Number(amount) * 100);
 export const fromCents = (cents: number): string => (cents / 100).toFixed(2);
 
+// Valida que el primer adelanto alcance el porcentaje mínimo de la sucursal (null = sin mínimo), redondeado al centavo hacia arriba.
+export const assertMinDeposit = (totalCents: number, depositCents: number, percent: number | null, currency: string): void => {
+    if (percent == null) return;
+    const minCents = Math.ceil((totalCents * percent) / 100);
+    if (depositCents < minCents) throw new BadRequestError(`El adelanto mínimo es ${currency} ${fromCents(minCents)} (${percent} %)`);
+};
+
 export interface CollectionPlan {
     cents: number;
     /** Estado del pago después del cobro. */
     state: BookingPaymentState;
 }
 
-// Cobro total o parcial aplicado sobre el saldo pendiente.
-export const planCollection = (totalCents: number, paidCents: number, amountCents: number): CollectionPlan => {
+// Cobro total o parcial sobre el saldo pendiente; lo que está por confirmar (comprobantes, cobros en proceso) no se puede volver a cobrar.
+export const planCollection = (totalCents: number, paidCents: number, amountCents: number, awaitingCents = 0): CollectionPlan => {
     const pendingCents = totalCents - paidCents;
     if (pendingCents <= 0) throw new BadRequestError('La reserva no tiene saldo pendiente');
     if (amountCents <= 0) throw new BadRequestError('El monto debe ser mayor a 0');
-    if (amountCents > pendingCents) {
-        throw new BadRequestError(`El monto supera el saldo pendiente (${fromCents(pendingCents)})`);
+    const payableCents = pendingCents - awaitingCents;
+    if (payableCents <= 0) throw new BadRequestError(`El saldo pendiente (${fromCents(pendingCents)}) ya está cubierto por pagos por confirmar`);
+    if (amountCents > payableCents) {
+        throw new BadRequestError(awaitingCents > 0
+            ? `El monto supera lo que falta pagar (${fromCents(payableCents)}): hay ${fromCents(awaitingCents)} en pagos por confirmar`
+            : `El monto supera el saldo pendiente (${fromCents(pendingCents)})`);
     }
     return { cents: amountCents, state: amountCents === pendingCents ? 'PAID' : 'PARTIAL' };
 };

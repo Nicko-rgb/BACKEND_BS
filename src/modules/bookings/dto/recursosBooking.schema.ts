@@ -4,6 +4,11 @@ import { dateSchema } from './booking.schema';
 
 const MAX_OCCUPANCY_DAYS = 62;
 
+// Código de recibo: 8 caracteres del alfabeto de idReceipt (sin 0, 1, I, L, O).
+export const ticketParamsSchema = Joi.object({
+    receiptNumber: Joi.string().pattern(/^[2-9A-HJKMNP-Z]{8}$/).required().messages({ 'string.pattern.base': 'El código del recibo no es válido' }),
+});
+
 export const sucursalListSchema = paginationQuerySchema.keys({
     search: Joi.string().trim().max(100).allow(''),
 });

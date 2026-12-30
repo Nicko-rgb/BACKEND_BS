@@ -71,6 +71,7 @@ const buildTree = async (user: ContextUser, tenantId: string): Promise<CompanyCo
             status: sucursal.status ?? null,
             openTime: schedule?.opening_time ?? null,
             closeTime: schedule?.closing_time ?? null,
+            minDepositPercent: schedule?.min_deposit_percent ?? null,
             access,
             currency: toCurrencyDto(sucursal.country),
             spaces: (spacesBySucursal.get(id) ?? []).map((space) => ({ publicId: space.public_id, name: space.name, access })),

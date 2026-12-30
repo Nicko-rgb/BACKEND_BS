@@ -37,6 +37,8 @@ export interface CompanyContextSucursalOut {
     status: ContextCompanyStatus | null;
     openTime: string | null;
     closeTime: string | null;
+    /** Porcentaje mínimo del primer adelanto; null = sin mínimo. */
+    minDepositPercent: number | null;
     access: boolean;
     currency: {
         code: string;

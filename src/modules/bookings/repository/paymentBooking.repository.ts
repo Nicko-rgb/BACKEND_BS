@@ -19,6 +19,8 @@ export const lockById = (paymentId: number, transaction: Transaction) => Payment
     transaction, lock: transaction.LOCK.UPDATE,
 });
 
+export const findByPublicId = (publicId: string) => PaymentBooking.findOne({ where: { public_id: publicId } });
+
 export const createMovement = (data: CreationAttributes<PaymentMovement>, transaction: Transaction) => PaymentMovement.create(data, { transaction });
 
 export const findMovementByPublicId = (publicId: string, transaction: Transaction) => PaymentMovement.findOne({
@@ -69,7 +71,7 @@ export const findStaleGatewayMovements = (createdBefore: Date) => PaymentMovemen
 
 export const findById = (paymentId: number) => PaymentBooking.findByPk(paymentId);
 
-// Pago con todas sus reservas y movimientos, para responder al checkout.
+// Pago con todas sus reservas y movimientos, para responder al checkout y al pago del saldo.
 export const findWithDetails = (paymentId: number) => PaymentBooking.findByPk(paymentId, {
     include: [
         { association: 'bookings', separate: true, order: [['booking_date', 'ASC'], ['start_time', 'ASC']] },

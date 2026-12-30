@@ -7,7 +7,7 @@ import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { PaymentType } from '../../../system/database/models';
 import type { PaymentBooking } from './PaymentBooking';
-import type { PaymentChannel } from '../../interfaces/booking.interface';
+import type { MovementOrigin, PaymentChannel } from '../../interfaces/booking.interface';
 
 import type { MovementStatus } from '../../interfaces/booking.interface';
 
@@ -17,6 +17,7 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare payment_id: number;
     declare payment_type_id: number;
     declare channel: PaymentChannel;
+    declare origin: CreationOptional<MovementOrigin>;
     declare amount: string;
     declare status: MovementStatus;
     declare payment_date: Date | null;
@@ -66,6 +67,13 @@ PaymentMovement.init({
         type: DataTypes.STRING(20),
         allowNull: false,
         comment: 'Canal del cobro: ONLINE (portal) | PRESENCIAL (sucursal)'
+    },
+    origin: {
+        // VARCHAR: los valores válidos viven en MOVEMENT_ORIGINS (booking.interface.ts)
+        type: DataTypes.STRING(20),
+        allowNull: false,
+        defaultValue: 'CHECKOUT',
+        comment: 'Origen del cobro: CHECKOUT (nace con las reservas) | BALANCE (pago del saldo)'
     },
     amount: {
         type: DataTypes.DECIMAL(10, 2),

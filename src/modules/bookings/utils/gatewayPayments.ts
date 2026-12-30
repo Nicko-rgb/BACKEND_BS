@@ -2,6 +2,7 @@ import type { PaymentResponse } from 'mercadopago/dist/clients/payment/commonTyp
 import type { GatewayOutcome, GatewayStatus } from '../interfaces/checkout.interface';
 
 export const GATEWAY = 'MERCADOPAGO';
+export const IN_PROCESS_MESSAGE = 'Tu pago está en proceso. Te avisaremos cuando Mercado Pago lo confirme';
 
 // Campos que se leen de un pago de Mercado Pago, venga de crear, consultar o buscar.
 type GatewayPayment = Pick<PaymentResponse, 'status' | 'status_detail' | 'fee_details' | 'payment_method_id'> & { id?: number | string };

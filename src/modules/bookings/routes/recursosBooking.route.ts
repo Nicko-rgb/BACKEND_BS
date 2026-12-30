@@ -1,8 +1,9 @@
 import { createRouter } from '../../../shared/utils/createRouter';
-import { validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
+import { validateParams, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
 import { resolveOptionalClientAuth } from '../../../shared/middlewares/resolveClientAuth';
-import { occupancySchema, sucursalListSchema } from '../dto/recursosBooking.schema';
-import { getPaymentMethods, getSpaceOccupancy, getSpaceSchedule, getSucursal, listSucursals } from '../controllers/recursosBooking.controller';
+import { resolveSessionAuth } from '../../../shared/middlewares/resolveSessionAuth';
+import { occupancySchema, sucursalListSchema, ticketParamsSchema } from '../dto/recursosBooking.schema';
+import { getPaymentMethods, getSpaceOccupancy, getSpaceSchedule, getSucursal, getTicket, listSucursals } from '../controllers/recursosBooking.controller';
 
 const router = createRouter();
 
@@ -59,6 +60,18 @@ router.get('/spaces/:spacePublicId/occupancy',
     validatePublicId('spacePublicId'),
     validateQuery(occupancySchema),
     getSpaceOccupancy
+);
+
+/**
+ * @route GET /api/v2/bookings/:receiptNumber/ticket
+ * @desc  Ticket de un pago por su código de recibo: emisor, cliente, totales, deuda, reservas con estado y solo los
+ *        movimientos cobrados. Portal: solo los pagos del cliente (si no, 404). Panel: pagos de sucursales en su alcance
+ * @access sesión del panel o del portal
+ */
+router.get('/:receiptNumber/ticket',
+    resolveSessionAuth(),
+    validateParams(ticketParamsSchema),
+    getTicket
 );
 
 export default router;

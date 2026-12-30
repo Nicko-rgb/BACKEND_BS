@@ -1,9 +1,9 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
-import { validateDTO, validateParams, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { createManualBookingSchema, registerBookingPaymentSchema, rescheduleBookingSchema, ticketParamsSchema, updateBookingStatusSchema, updateMovementStatusSchema } from '../dto/booking.schema';
+import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
+import { createManualBookingSchema, registerBookingPaymentSchema, rescheduleBookingSchema, updateBookingStatusSchema, updateMovementStatusSchema } from '../dto/booking.schema';
 import { adminOccupancySchema } from '../dto/recursosBooking.schema';
-import { create, getDetail, getSpaceOccupancy, getTicket, registerPayment, reschedule, updateMovementStatus, updateStatus } from '../controllers/bookingAdmin.controller';
+import { create, getDetail, getSpaceOccupancy, registerPayment, reschedule, updateMovementStatus, updateStatus } from '../controllers/bookingAdmin.controller';
 
 const router = createRouter();
 
@@ -21,7 +21,8 @@ router.post('/spaces/:spacePublicId',
 
 /**
  * @route POST /api/v2/bookings/admin/bookings/:bookingPublicId/payments
- * @desc  Registra un cobro de la reserva (ej. el saldo al llegar a la cancha), total o parcial
+ * @desc  Registra un cobro del saldo (ej. al llegar a la cancha), total o parcial, también en pagos de Mercado Pago;
+ *        sin mínimo, hasta el saldo menos lo que está por confirmar (comprobantes, cobros en proceso)
  * @access payment.confirmed, sobre reservas de espacios dentro del alcance del usuario
  */
 router.post('/bookings/:bookingPublicId/payments',
@@ -81,17 +82,6 @@ router.get('/bookings/:bookingPublicId',
     resolveAuthorization('booking.view'),
     validatePublicId('bookingPublicId'),
     getDetail
-);
-
-/**
- * @route GET /api/v2/bookings/admin/payments/:receiptNumber/ticket
- * @desc  Ticket de un pago por su código de recibo: emisor, cliente, totales, deuda, reservas con estado y solo los movimientos cobrados
- * @access booking.view, sobre pagos de sucursales dentro del alcance del usuario
- */
-router.get('/payments/:receiptNumber/ticket',
-    resolveAuthorization('booking.view'),
-    validateParams(ticketParamsSchema),
-    getTicket
 );
 
 /**

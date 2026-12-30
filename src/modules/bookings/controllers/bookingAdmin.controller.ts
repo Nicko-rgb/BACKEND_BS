@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import ApiResponse from '../../../shared/utils/ApiResponse';
 import * as BookingAdminService from '../service/bookingAdmin.service';
-import { toAdminOccupancyDto, toBookingDto, toTicketDto } from '../dto/booking.dto';
+import { toAdminOccupancyDto, toBookingDto } from '../dto/booking.dto';
 
 export const create = async (req: Request, res: Response) => {
     const booking = await BookingAdminService.create(String(req.params.spacePublicId), req.validatedData, req.user!);
@@ -46,10 +46,6 @@ export const getDetail = async (req: Request, res: Response) => {
     return ApiResponse.ok(res, toBookingDto(booking), 'Reserva obtenida exitosamente');
 };
 
-export const getTicket = async (req: Request, res: Response) => {
-    const payment = await BookingAdminService.getTicket(String(req.params.receiptNumber), req.user!);
-    return ApiResponse.ok(res, toTicketDto(payment), 'Ticket obtenido exitosamente');
-};
 
 export const getSpaceOccupancy = async (req: Request, res: Response) => {
     const occupancy = await BookingAdminService.getSpaceOccupancy(String(req.params.spacePublicId), req.validatedQuery, req.user!);
