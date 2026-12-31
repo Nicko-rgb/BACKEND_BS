@@ -2,7 +2,7 @@
  * Cliente de MercadoPago de la plataforma (cobra las suscripciones) y conexión OAuth
  * de las cuentas de las sucursales (cobran sus reservas, ver MercadoPagoCredential).
  */
-import { MercadoPagoConfig, OAuth, Payment, PreApproval } from 'mercadopago';
+import { MercadoPagoConfig, OAuth, Payment, PaymentRefund, PreApproval } from 'mercadopago';
 import { readErrorProp } from '../shared/errors/errorUtils';
 
 const client = new MercadoPagoConfig({
@@ -18,6 +18,9 @@ const preApprovalRequest = ({ timeout = 10000, deviceId = null }: { timeout?: nu
 
 // Pagos con el access token de la cuenta conectada a una sucursal (cobro de reservas).
 const sellerPayments = (accessToken: string) => new Payment(new MercadoPagoConfig({ accessToken, options: { timeout: 20000 } }));
+
+// Reembolsos con el access token de la cuenta conectada a una sucursal.
+const sellerRefunds = (accessToken: string) => new PaymentRefund(new MercadoPagoConfig({ accessToken, options: { timeout: 20000 } }));
 
 // Credenciales de prueba: el pagador debe ser un comprador de prueba (MP_TEST_PAYER_EMAIL).
 const isSandbox = process.env.MP_ENV === 'sandbox';
@@ -180,7 +183,7 @@ const getOAuthAccount = async (accessToken: string): Promise<MpAccount> => {
 };
 
 export {
-    client, Payment, PreApproval, preApprovalRequest, sellerPayments, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
+    client, Payment, PreApproval, preApprovalRequest, sellerPayments, sellerRefunds, isSandbox, getAuthorizedPayment, searchAuthorizedPayments, getPaymentDetails,
     pausePreapproval, resumePreapproval, updatePreapprovalCard, cancelPreapproval,
     getOAuthAuthorizationUrl, exchangeOAuthCode, refreshOAuthToken, getOAuthAccount,
 };

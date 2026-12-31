@@ -62,8 +62,9 @@ router.patch('/bookings/:bookingPublicId/reschedule',
 
 /**
  * @route PATCH /api/v2/bookings/admin/movements/:movementPublicId/status-movement
- * @desc  Aprueba (PAID) o rechaza (FAILED, con motivo opcional) un comprobante por revisar, o reembolsa (REFUNDED) un cobro completo.
- *        Devuelve la reserva con su pago actualizado
+ * @desc  Aprueba (PAID) o rechaza (FAILED, con motivo opcional) un comprobante por revisar, o reembolsa (REFUNDED) un cobro
+ *        completo con motivo opcional: Mercado Pago por su API, efectivo y Plin solo se registran. No deja sin cubrir reservas
+ *        iniciadas o cerradas ni cambia el estado de las reservas. Devuelve la reserva con su pago actualizado
  * @access payment.confirmed para PAID, payment.refused para FAILED y REFUNDED, dentro del alcance del usuario
  */
 router.patch('/movements/:movementPublicId/status-movement',
