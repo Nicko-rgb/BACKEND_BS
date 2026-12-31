@@ -10,14 +10,15 @@ import * as SucursalConfigRepository from '../../companys/repository/sucursalCon
 import { resolveSpaceByIdForUser, resolveSpaceForUser } from '../../companys/service/entityResolver.service';
 import * as UserManageBookingService from '../../users/service/userManageBooking.service';
 import { assertNoActiveHold, assertSlotAvailable } from './bookingSlot.service';
-import { PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
+import * as BookingGatewayService from './bookingGateway.service';
+import { ACTIVE_BOOKING_STATUSES, PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import type {
     AdminBookingStatus, BookingStatus, CreateManualBookingInput, RegisterBookingPaymentInput, PaymentChannel, MovementOrigin,
     RescheduleBookingInput, UpdateBookingStatusInput, UpdateMovementStatusInput,
 } from '../interfaces/booking.interface';
 import type { Booking, PaymentBooking } from '../database/models';
 import type { AdminOccupancyQuery } from '../interfaces/recursosBooking.interface';
-import { assertDuration, toMinutes } from '../utils/bookingTime';
+import { assertDuration, hasPassed, toMinutes } from '../utils/bookingTime';
 import { assertMarkTime, assertTransition } from '../utils/bookingStatus';
 import { emitToSpaceDate, toBookingSlot } from '../utils/bookingSocket';
 import { assertClosedCovered, assertMinDeposit, assertRejectable, fundedPendingIds, collectedState, fromCents, planCollection, planInitialCollection, planPriceChange, planRelease, sumCents, toCents } from '../utils/bookingPayments';
@@ -61,12 +62,6 @@ const collect = (paymentId: number, paymentTypeId: number, channel: PaymentChann
         received_by: user.user_id, user_create: user.user_id,
     }, transaction);
 
-// Un pago cobrado por Mercado Pago no admite cobros, confirmaciones, rechazos ni cambios de precio desde el panel.
-const assertManualPayment = async (paymentId: number, message: string, transaction: Transaction) => {
-    const movements = await PaymentRepository.findMovements(paymentId, transaction);
-    if (movements.some((movement) => movement.payment_gateway)) throw new BadRequestError(message);
-};
-
 const loadBookingDetails = async (bookingId: number, transaction: Transaction) => {
     const booking = await BookingRepository.findByIdWithDetails(bookingId, transaction);
     if (!booking) throw new NotFoundError('Reserva no encontrada');
@@ -88,15 +83,17 @@ const lockBooking = async (bookingPublicId: string, user: AuthenticatedUser, tra
 /** Lo cobrado debe cubrir las reservas cerradas del pago con el cambio aplicado: una reserva con otro estado o precio, o un reembolso. */
 const assertCoverage = async (
     payment: PaymentBooking,
-    change: { booking?: { id: number; status: BookingStatus; totalAmount: string | number }; refundCents?: number },
+    change: { booking?: { id: number; status: BookingStatus; totalAmount: string | number }; refundCents?: number; startedIn?: string },
     message: (amounts: CoverageAmounts) => string,
     transaction: Transaction,
 ) => {
     const bookings = await BookingRepository.findByPaymentId(payment.payment_id, transaction);
     const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
-    const next = bookings.map(({ booking_id, status, total_amount }) => (booking_id === change.booking?.id
-        ? { booking_id, status: change.booking.status, total_amount: change.booking.totalAmount }
-        : { booking_id, status, total_amount }));
+    const isStarted = (booking: Booking) => !!change.startedIn && (ACTIVE_BOOKING_STATUSES as readonly string[]).includes(booking.status)
+        && hasPassed(booking.booking_date, booking.start_time, change.startedIn);
+    const next = bookings.map((booking) => (booking.booking_id === change.booking?.id
+        ? { booking_id: booking.booking_id, status: change.booking.status, total_amount: change.booking.totalAmount }
+        : { booking_id: booking.booking_id, status: booking.status, total_amount: booking.total_amount, started: isStarted(booking) }));
     assertClosedCovered(next, sumCents(movements, 'PAID') - (change.refundCents ?? 0), payment.moneda, message);
 };
 
@@ -215,9 +212,6 @@ export const updateStatus = async (bookingPublicId: string, { status, reason }: 
     const { updated, spacePublicId } = await sequelize.transaction(async (transaction) => {
         const { booking, space, payment } = await lockBooking(bookingPublicId, user, transaction);
         assertTransition(booking.status, status);
-        if (status === 'CONFIRMED' || status === 'REJECTED') {
-            await assertManualPayment(payment.payment_id, 'Las reservas pagadas con Mercado Pago no se confirman ni rechazan desde el panel', transaction);
-        }
 
         if (status === 'REJECTED') {
             const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
@@ -256,10 +250,7 @@ export const reschedule = async (bookingPublicId: string, data: RescheduleBookin
         const changesPrice = toCents(data.total_amount) !== toCents(booking.total_amount);
         if (!movesSlot && !changesPrice) throw new BadRequestError('No hay cambios para reprogramar');
         if (booking.status === 'NO_SHOW' && !movesSlot) throw new BadRequestError('Para reprogramar una reserva no asistida cambia su fecha u horario');
-        if (changesPrice) {
-            assertPermission(user, 'payment.create');
-            await assertManualPayment(payment.payment_id, 'Una reserva pagada con Mercado Pago solo se reprograma sin cambiar su precio', transaction);
-        }
+        if (changesPrice) assertPermission(user, 'payment.create');
 
         if (movesSlot) {
             // Serializa con las altas y bloqueos del espacio.
@@ -310,7 +301,7 @@ export const updateMovementStatus = async (movementPublicId: string, { status, r
         if (!payment || !booking) throw new NotFoundError('Pago no encontrado');
         await resolveSpaceByIdForUser(booking.space_id, user);
         await movement.reload({ transaction });
-        if (movement.payment_gateway) throw new BadRequestError('Los pagos con Mercado Pago no se aprueban, rechazan ni reembolsan desde el panel');
+        if (movement.payment_gateway && status !== 'REFUNDED') throw new BadRequestError('Los cobros con Mercado Pago no se aprueban ni rechazan desde el panel');
 
         const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
         const totalCents = toCents(payment.total_amount);
@@ -328,10 +319,15 @@ export const updateMovementStatus = async (movementPublicId: string, { status, r
             await PaymentRepository.updateMovement(movement, { status, status_reason: reason?.trim() || null, user_update: user.user_id }, transaction);
         } else {
             if (movement.status !== 'PAID') throw new BadRequestError('Solo se pueden reembolsar pagos cobrados');
-            await assertCoverage(payment, { refundCents: toCents(movement.amount) },
-                ({ closed, paid }) => `No se puede reembolsar: ${closed} cubren reservas completadas, no asistidas o reprogramadas y solo quedarían ${paid} cobrados.`,
+            const { time_zone } = await findCountry(payment.sucursal_id, transaction);
+            await assertCoverage(payment, { refundCents: toCents(movement.amount), startedIn: time_zone },
+                ({ closed, paid }) => `No se puede reembolsar: ${closed} cubren reservas ya iniciadas, completadas, no asistidas o reprogramadas y solo quedarían ${paid} cobrados.`,
                 transaction);
-            await PaymentRepository.updateMovement(movement, { status, user_update: user.user_id }, transaction);
+            if (movement.payment_gateway) {
+                if (!movement.payment_reference) throw new BadRequestError('El cobro no tiene el id del pago de Mercado Pago para reembolsarlo');
+                await BookingGatewayService.refundPayment(payment.sucursal_id, movement.payment_reference, `refund-${movement.public_id}`);
+            }
+            await PaymentRepository.updateMovement(movement, { status, status_reason: reason?.trim() || null, user_update: user.user_id }, transaction);
             if (payment.status !== 'CANCELED') {
                 const state = collectedState(totalCents, paidCents - toCents(movement.amount));
                 await PaymentRepository.update(payment, { status: state, user_update: user.user_id }, transaction);

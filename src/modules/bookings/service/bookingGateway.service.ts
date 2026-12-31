@@ -1,9 +1,9 @@
 import type { Transaction } from 'sequelize';
 import sequelize from '../../../config/db';
 import logger from '../../../config/logger';
-import { sellerPayments } from '../../../config/mercadopago';
+import { sellerPayments, sellerRefunds } from '../../../config/mercadopago';
 import { BadRequestError } from '../../../shared/errors/CustomErrors';
-import { toErrorMessage } from '../../../shared/errors/errorUtils';
+import { readErrorProp, toErrorMessage } from '../../../shared/errors/errorUtils';
 import { decrypt } from '../../../shared/utils/encryption';
 import * as MercadoPagoCredentialRepository from '../../companys/repository/mercadoPagoCredential.repository';
 import type { MercadoPagoCredential } from '../../companys/database/models';
@@ -23,11 +23,27 @@ const STALE_MINUTES = 15;
 
 const toClient = (credential: MercadoPagoCredential) => sellerPayments(decrypt(credential.access_token_encrypted));
 
-// Pagos de Mercado Pago con la cuenta conectada a la sucursal.
-export const sucursalPayments = async (sucursalId: number) => {
+const sucursalCredential = async (sucursalId: number) => {
     const credential = await MercadoPagoCredentialRepository.findBySucursalId(sucursalId);
     if (!credential) throw new BadRequestError('La sucursal no tiene Mercado Pago conectado');
-    return toClient(credential);
+    return credential;
+};
+
+// Pagos de Mercado Pago con la cuenta conectada a la sucursal.
+export const sucursalPayments = async (sucursalId: number) => toClient(await sucursalCredential(sucursalId));
+
+/** Reembolsa el total de un pago de Mercado Pago con la cuenta de la sucursal; lanza el motivo si Mercado Pago no lo acepta. */
+export const refundPayment = async (sucursalId: number, gatewayPaymentId: string, idempotencyKey: string) => {
+    const refunds = sellerRefunds(decrypt((await sucursalCredential(sucursalId)).access_token_encrypted));
+    let status: string | undefined;
+    try {
+        ({ status } = await refunds.total({ payment_id: gatewayPaymentId, requestOptions: { idempotencyKey } }));
+    } catch (error) {
+        logger.warn(`[MP Reservas] Reembolso del pago ${gatewayPaymentId} fallido`, { message: readErrorProp(error, 'message'), cause: readErrorProp(error, 'cause') });
+        throw new BadRequestError(`Mercado Pago no pudo reembolsar el pago: ${readErrorProp(error, 'message') || 'intenta de nuevo'}`);
+    }
+    logger.info(`[MP Reservas] Reembolso del pago ${gatewayPaymentId}: ${status}`);
+    if (status === 'rejected' || status === 'cancelled') throw new BadRequestError('Mercado Pago rechazó el reembolso');
 };
 
 // Pago de Mercado Pago por la external_reference del cobro; null si no existe.

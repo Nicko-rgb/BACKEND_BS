@@ -150,6 +150,8 @@ export interface CoverageBooking {
     booking_id: number;
     status: BookingStatus;
     total_amount: string | number;
+    /** Vigente cuya hora de inicio ya pasó: cuenta como cerrada al reembolsar. */
+    started?: boolean;
 }
 
 export interface FundingBooking extends CoverageBooking {
@@ -185,14 +187,14 @@ export interface CoverageAmounts {
 }
 
 /**
- * Lo cobrado debe cubrir el precio de las reservas cerradas (completadas, no asistidas, reprogramadas).
+ * Lo cobrado debe cubrir el precio de las reservas cerradas (completadas, no asistidas, reprogramadas) y de las ya iniciadas.
  * Recibe las reservas y lo cobrado tal como quedarían tras la acción; `message` arma el error con los montos.
  */
 export const assertClosedCovered = (
     bookings: CoverageBooking[], paidCents: number, currency: string, message: (amounts: CoverageAmounts) => string,
 ): void => {
     const closedCents = bookings
-        .filter((booking) => isClosed(booking.status))
+        .filter((booking) => isClosed(booking.status) || booking.started)
         .reduce((sum, booking) => sum + toCents(booking.total_amount), 0);
     if (paidCents >= closedCents) return;
     const money = (cents: number) => `${currency} ${fromCents(cents)}`;
