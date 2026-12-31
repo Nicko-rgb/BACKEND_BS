@@ -13,7 +13,7 @@ import { assertNoActiveHold, assertSlotAvailable } from './bookingSlot.service';
 import * as BookingGatewayService from './bookingGateway.service';
 import { ACTIVE_BOOKING_STATUSES, PAYABLE_BOOKING_STATUSES } from '../interfaces/booking.interface';
 import type {
-    AdminBookingStatus, BookingStatus, CreateManualBookingInput, RegisterBookingPaymentInput, PaymentChannel, MovementOrigin,
+    AdminBookingStatus, BookingStatus, CreateManualBookingInput, RegisterBookingPaymentInput, ReturnSurplusInput, PaymentChannel, MovementOrigin,
     RescheduleBookingInput, UpdateBookingStatusInput, UpdateMovementStatusInput,
 } from '../interfaces/booking.interface';
 import type { Booking, PaymentBooking } from '../database/models';
@@ -202,6 +202,28 @@ export const registerPayment = async (bookingPublicId: string, data: RegisterBoo
     });
 };
 
+// Devuelve todo lo cobrado de más sobre el total del pago, como un movimiento de salida.
+export const returnSurplus = async (bookingPublicId: string, data: ReturnSurplusInput, user: AuthenticatedUser) => {
+    return await sequelize.transaction(async (transaction) => {
+        const { booking, space, payment } = await lockBooking(bookingPublicId, user, transaction);
+        const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
+        const totalCents = toCents(payment.total_amount);
+        const surplusCents = sumCents(movements, 'PAID') - totalCents;
+        if (surplusCents <= 0) throw new BadRequestError('El pago no tiene dinero sobrante para devolver');
+
+        const country = await findCountry(space.sucursal_id, transaction);
+        const paymentType = await findPaymentType(data.payment_type_id, country.country_id, transaction);
+        await PaymentRepository.createMovement({
+            payment_id: payment.payment_id, payment_type_id: paymentType.payment_type_id, channel: data.channel, origin: 'BALANCE', direction: 'OUT',
+            amount: fromCents(surplusCents), status: 'PAID', status_reason: data.reason?.trim() || null, payment_date: new Date(),
+            received_by: user.user_id, user_create: user.user_id,
+        }, transaction);
+        if (payment.status !== 'CANCELED') await PaymentRepository.update(payment, { status: 'PAID', user_update: user.user_id }, transaction);
+
+        return loadBookingDetails(booking.booking_id, transaction);
+    });
+};
+
 /**
  * Confirma, completa (tras la hora de fin), marca no asistida (tras la hora de inicio) o rechaza una reserva.
  * El rechazo libera su horario y resta su precio del pago.
@@ -234,7 +256,7 @@ export const updateStatus = async (bookingPublicId: string, { status, reason }: 
 
 /**
  * Reprograma una reserva confirmada, reprogramada o no asistida: fecha, horas y precio. El precio ajusta el total del pago
- * y exige `payment.create`. Pasa a RESCHEDULED y lo cobrado debe cubrirla; una no asistida debe cambiar de fecha u horario.
+ * y exige `payment.create`. Pasa a RESCHEDULED; una no asistida debe cambiar de fecha u horario.
  */
 export const reschedule = async (bookingPublicId: string, data: RescheduleBookingInput, user: AuthenticatedUser) => {
     assertPermission(user, 'booking.confirm');
@@ -259,9 +281,6 @@ export const reschedule = async (bookingPublicId: string, data: RescheduleBookin
             await assertSlotAvailable(space, (await findCountry(space.sucursal_id, transaction)).time_zone, slot, transaction, booking.booking_id);
             await assertNoActiveHold(space, slot, transaction);
         }
-        await assertCoverage(payment, { booking: { id: booking.booking_id, status: 'RESCHEDULED', totalAmount: data.total_amount } },
-            ({ missing }) => `No se puede reprogramar la reserva: falta cobrar ${missing} para cubrir las reservas completadas, no asistidas o reprogramadas. Registra el pago primero.`,
-            transaction);
         if (changesPrice) {
             const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
             const plan = planPriceChange(payment.total_amount, booking.total_amount, data.total_amount, movements, payment.moneda);
@@ -301,6 +320,7 @@ export const updateMovementStatus = async (movementPublicId: string, { status, r
         if (!payment || !booking) throw new NotFoundError('Pago no encontrado');
         await resolveSpaceByIdForUser(booking.space_id, user);
         await movement.reload({ transaction });
+        if (movement.direction === 'OUT') throw new BadRequestError('Las devoluciones no se aprueban, rechazan ni reembolsan');
         if (movement.payment_gateway && status !== 'REFUNDED') throw new BadRequestError('Los cobros con Mercado Pago no se aprueban ni rechazan desde el panel');
 
         const movements = await PaymentRepository.findMovements(payment.payment_id, transaction);
@@ -319,6 +339,9 @@ export const updateMovementStatus = async (movementPublicId: string, { status, r
             await PaymentRepository.updateMovement(movement, { status, status_reason: reason?.trim() || null, user_update: user.user_id }, transaction);
         } else {
             if (movement.status !== 'PAID') throw new BadRequestError('Solo se pueden reembolsar pagos cobrados');
+            if (paidCents < toCents(movement.amount)) {
+                throw new BadRequestError(`No se puede reembolsar: tras las devoluciones de este pago solo quedan ${payment.moneda} ${fromCents(paidCents)} cobrados.`);
+            }
             const { time_zone } = await findCountry(payment.sucursal_id, transaction);
             await assertCoverage(payment, { refundCents: toCents(movement.amount), startedIn: time_zone },
                 ({ closed, paid }) => `No se puede reembolsar: ${closed} cubren reservas ya iniciadas, completadas, no asistidas o reprogramadas y solo quedarían ${paid} cobrados.`,
@@ -360,6 +383,24 @@ export const releaseUnattended = async (graceMinutes: number): Promise<number> =
 
 export const getDetail = async (bookingPublicId: string, user: AuthenticatedUser) => {
     const booking = await BookingRepository.findByPublicIdWithDetails(bookingPublicId);
+    if (!booking) throw new NotFoundError('Reserva no encontrada');
+    await resolveSpaceByIdForUser(booking.space_id, user);
+    return booking;
+};
+
+// Datos completos de un movimiento, dentro del alcance del usuario.
+export const getMovementDetails = async (movementPublicId: string, user: AuthenticatedUser) => {
+    const movement = await PaymentRepository.findMovementDetails(movementPublicId);
+    if (!movement) throw new NotFoundError('Movimiento no encontrado');
+    const booking = await BookingRepository.findFirstByPaymentId(movement.payment_id);
+    if (!booking) throw new NotFoundError('Pago no encontrado');
+    await resolveSpaceByIdForUser(booking.space_id, user);
+    return movement;
+};
+
+// Datos completos de una reserva, dentro del alcance del usuario.
+export const getBookingDetails = async (bookingPublicId: string, user: AuthenticatedUser) => {
+    const booking = await BookingRepository.findDetails(bookingPublicId);
     if (!booking) throw new NotFoundError('Reserva no encontrada');
     await resolveSpaceByIdForUser(booking.space_id, user);
     return booking;

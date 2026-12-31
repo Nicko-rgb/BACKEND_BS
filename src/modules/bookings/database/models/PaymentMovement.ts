@@ -6,8 +6,9 @@ import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOpt
 import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { PaymentType } from '../../../system/database/models';
+import type { User } from '../../../users/database/models';
 import type { PaymentBooking } from './PaymentBooking';
-import type { MovementOrigin, PaymentChannel } from '../../interfaces/booking.interface';
+import type { MovementDirection, MovementOrigin, PaymentChannel } from '../../interfaces/booking.interface';
 
 import type { MovementStatus } from '../../interfaces/booking.interface';
 
@@ -18,6 +19,7 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare payment_type_id: number;
     declare channel: PaymentChannel;
     declare origin: CreationOptional<MovementOrigin>;
+    declare direction: CreationOptional<MovementDirection>;
     declare amount: string;
     declare status: MovementStatus;
     declare payment_date: Date | null;
@@ -35,6 +37,10 @@ export class PaymentMovement extends Model<InferAttributes<PaymentMovement>, Inf
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
     declare payment_type?: NonAttribute<PaymentType>;
+    declare payment?: NonAttribute<PaymentBooking>;
+    declare receiver?: NonAttribute<User>;
+    declare creator?: NonAttribute<User>;
+    declare updater?: NonAttribute<User>;
 }
 
 PaymentMovement.init({
@@ -74,6 +80,13 @@ PaymentMovement.init({
         allowNull: false,
         defaultValue: 'CHECKOUT',
         comment: 'Origen del cobro: CHECKOUT (nace con las reservas) | BALANCE (pago del saldo)'
+    },
+    direction: {
+        // VARCHAR: los valores válidos viven en MOVEMENT_DIRECTIONS (booking.interface.ts)
+        type: DataTypes.STRING(3),
+        allowNull: false,
+        defaultValue: 'IN',
+        comment: 'Dirección del dinero: IN (cobro) | OUT (devolución del sobrante)'
     },
     amount: {
         type: DataTypes.DECIMAL(10, 2),
@@ -169,7 +182,10 @@ PaymentMovement.init({
     comment: 'Cobros de los pagos de reservas'
 });
 
-export function associatePaymentMovement(models: { PaymentBooking: typeof PaymentBooking; PaymentType: typeof PaymentType }): void {
+export function associatePaymentMovement(models: { PaymentBooking: typeof PaymentBooking; PaymentType: typeof PaymentType; User: typeof User }): void {
     PaymentMovement.belongsTo(models.PaymentBooking, { foreignKey: 'payment_id', as: 'payment' });
     PaymentMovement.belongsTo(models.PaymentType, { foreignKey: 'payment_type_id', as: 'payment_type' });
+    PaymentMovement.belongsTo(models.User, { foreignKey: 'received_by', as: 'receiver' });
+    PaymentMovement.belongsTo(models.User, { foreignKey: 'user_create', as: 'creator' });
+    PaymentMovement.belongsTo(models.User, { foreignKey: 'user_update', as: 'updater' });
 }

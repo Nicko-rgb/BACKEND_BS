@@ -27,6 +27,7 @@ export class PaymentBooking extends Model<InferAttributes<PaymentBooking>, Infer
     declare readonly created_at: CreationOptional<Date>;
     declare readonly updated_at: CreationOptional<Date>;
     declare user?: NonAttribute<User>;
+    declare creator?: NonAttribute<User>;
     declare sucursal?: NonAttribute<Company>;
     declare bookings?: NonAttribute<Booking[]>;
     declare movements?: NonAttribute<PaymentMovement[]>;
@@ -128,6 +129,7 @@ export function associatePaymentBooking(models: {
     PaymentMovement: typeof PaymentMovement;
 }): void {
     PaymentBooking.belongsTo(models.User, { foreignKey: 'user_id', as: 'user' });
+    PaymentBooking.belongsTo(models.User, { foreignKey: 'user_create', as: 'creator' });
     PaymentBooking.belongsTo(models.Company, { foreignKey: 'sucursal_id', as: 'sucursal' });
     PaymentBooking.hasMany(models.Booking, { foreignKey: 'payment_id', as: 'bookings' });
     PaymentBooking.hasMany(models.PaymentMovement, { foreignKey: 'payment_id', as: 'movements' });

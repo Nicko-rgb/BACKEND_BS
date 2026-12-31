@@ -47,11 +47,25 @@ export const findTicketByReceipt = (receiptNumber: string) => PaymentBooking.fin
             association: 'movements',
             where: { status: 'PAID' },
             required: false,
-            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'direction', 'amount', 'status', 'status_reason', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],
         },
+    ],
+});
+
+const userName = ['first_name', 'last_name'];
+
+// Movimiento con su tipo de pago, quién lo registró, recibió y modificó, y el recibo de su pago.
+export const findMovementDetails = (publicId: string) => PaymentMovement.findOne({
+    where: { public_id: publicId },
+    include: [
+        { association: 'payment_type', attributes: ['name'] },
+        { association: 'receiver', attributes: userName },
+        { association: 'creator', attributes: userName },
+        { association: 'updater', attributes: userName },
+        { association: 'payment', attributes: ['payment_id', 'receipt_number', 'moneda'] },
     ],
 });
 
