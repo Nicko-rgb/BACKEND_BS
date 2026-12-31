@@ -15,7 +15,7 @@ export const registerPayment = async (req: Request, res: Response) => {
 
 export const returnSurplus = async (req: Request, res: Response) => {
     const booking = await BookingAdminService.returnSurplus(String(req.params.bookingPublicId), req.validatedData, req.user!);
-    return ApiResponse.created(res, toBookingDto(booking), 'Devolución registrada exitosamente');
+    return ApiResponse.created(res, toBookingDto(booking), 'Sobrante devuelto registrado exitosamente');
 };
 
 const STATUS_MESSAGES = {
