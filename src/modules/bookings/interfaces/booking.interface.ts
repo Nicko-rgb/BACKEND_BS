@@ -37,6 +37,9 @@ export type PaymentChannel = typeof PAYMENT_CHANNELS[number];
 export const MOVEMENT_ORIGINS = ['CHECKOUT', 'BALANCE'] as const;
 export type MovementOrigin = typeof MOVEMENT_ORIGINS[number];
 
+export const MOVEMENT_DIRECTIONS = ['IN', 'OUT'] as const;
+export type MovementDirection = typeof MOVEMENT_DIRECTIONS[number];
+
 /**
  * Cómo llega el pago al registrar la reserva manual:
  *   PENDING → no se cobró nada; todo el total queda pendiente.
@@ -74,6 +77,12 @@ export interface RegisterBookingPaymentInput {
 
 export interface UpdateBookingStatusInput {
     status: AdminBookingStatus;
+    reason?: string | null;
+}
+
+export interface ReturnSurplusInput {
+    payment_type_id: number;
+    channel: PaymentChannel;
     reason?: string | null;
 }
 

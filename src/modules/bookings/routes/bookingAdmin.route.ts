@@ -1,9 +1,9 @@
 import { createRouter } from '../../../shared/utils/createRouter';
 import { resolveAuthorization } from '../../../shared/middlewares/resolveAuthorization';
 import { validateDTO, validatePublicId, validateQuery } from '../../../shared/middlewares/validateDTO';
-import { createManualBookingSchema, registerBookingPaymentSchema, rescheduleBookingSchema, updateBookingStatusSchema, updateMovementStatusSchema } from '../dto/booking.schema';
+import { createManualBookingSchema, registerBookingPaymentSchema, rescheduleBookingSchema, returnSurplusSchema, updateBookingStatusSchema, updateMovementStatusSchema } from '../dto/booking.schema';
 import { adminOccupancySchema } from '../dto/recursosBooking.schema';
-import { create, getDetail, getSpaceOccupancy, registerPayment, reschedule, updateMovementStatus, updateStatus } from '../controllers/bookingAdmin.controller';
+import { create, getBookingDetails, getDetail, getMovementDetails, getSpaceOccupancy, registerPayment, reschedule, returnSurplus, updateMovementStatus, updateStatus } from '../controllers/bookingAdmin.controller';
 
 const router = createRouter();
 
@@ -33,6 +33,19 @@ router.post('/bookings/:bookingPublicId/payments',
 );
 
 /**
+ * @route POST /api/v2/bookings/admin/bookings/:bookingPublicId/returns
+ * @desc  Registra la devolución en persona de todo lo cobrado de más sobre el total del pago (ej. tras bajar el precio);
+ *        el monto lo calcula el backend y queda como movimiento de salida
+ * @access payment.refused, sobre reservas de espacios dentro del alcance del usuario
+ */
+router.post('/bookings/:bookingPublicId/returns',
+    resolveAuthorization('payment.refused'),
+    validatePublicId('bookingPublicId'),
+    validateDTO(returnSurplusSchema),
+    returnSurplus
+);
+
+/**
  * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/status-booking
  * @desc  Confirma, completa (tras la hora de fin), marca no asistida (tras la hora de inicio) o rechaza una reserva;
  *        al rechazarla libera su horario y resta su precio del pago. Emite 'booking:updated' o 'booking:released'
@@ -48,8 +61,8 @@ router.patch('/bookings/:bookingPublicId/status-booking',
 /**
  * @route PATCH /api/v2/bookings/admin/bookings/:bookingPublicId/reschedule
  * @desc  Reprograma una reserva confirmada, reprogramada o no asistida dentro de su espacio: fecha, horas y precio
- *        (ajusta el total del pago). Pasa a RESCHEDULED y lo cobrado debe cubrirla; la pendiente primero se confirma
- *        y la no asistida debe cambiar de fecha u horario.
+ *        (ajusta el total del pago: si sube queda saldo pendiente, si baja de lo cobrado queda sobrante por devolver).
+ *        Pasa a RESCHEDULED; la pendiente primero se confirma y la no asistida debe cambiar de fecha u horario.
  *        Emite 'booking:released' y 'booking:created', o 'booking:updated' si solo cambia el precio
  * @access booking.confirm; además payment.create si cambia el precio; dentro del alcance del usuario
  */
@@ -83,6 +96,30 @@ router.get('/bookings/:bookingPublicId',
     resolveAuthorization('booking.view'),
     validatePublicId('bookingPublicId'),
     getDetail
+);
+
+/**
+ * @route GET /api/v2/bookings/admin/bookings/:bookingPublicId/details
+ * @desc  Foto actual de una reserva: espacio, horario, precio, estado, cliente, notas, motivo de rechazo,
+ *        quién registró su pago y quién la modificó por última vez
+ * @access booking.view, sobre reservas de espacios dentro del alcance del usuario
+ */
+router.get('/bookings/:bookingPublicId/details',
+    resolveAuthorization('booking.view'),
+    validatePublicId('bookingPublicId'),
+    getBookingDetails
+);
+
+/**
+ * @route GET /api/v2/bookings/admin/movements/:movementPublicId/details
+ * @desc  Movimiento completo: tipo, canal, origen, cobro o devolución, estado y motivo, comprobante, quién lo registró,
+ *        recibió y modificó por última vez, y datos de Mercado Pago (id, método, detalle, comisión)
+ * @access booking.view, sobre pagos de reservas de espacios dentro del alcance del usuario
+ */
+router.get('/movements/:movementPublicId/details',
+    resolveAuthorization('booking.view'),
+    validatePublicId('movementPublicId'),
+    getMovementDetails
 );
 
 /**

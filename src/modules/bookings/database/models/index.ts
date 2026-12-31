@@ -14,9 +14,9 @@ import { BookingHold } from './BookingHold';
 
 export { Booking, PaymentBooking, PaymentMovement, BookingHold };
 
-associateBooking({ Space, PaymentBooking, Rating });
+associateBooking({ Space, PaymentBooking, Rating, User });
 associatePaymentBooking({ User, Company, Booking, PaymentMovement });
-associatePaymentMovement({ PaymentBooking, PaymentType });
+associatePaymentMovement({ PaymentBooking, PaymentType, User });
 
 // Lado inverso de asociaciones definidas en `companys` — se wirea acá y no
 // allá porque `companys` no puede importar `bookings` sin crear una

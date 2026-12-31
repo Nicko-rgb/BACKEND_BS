@@ -33,6 +33,21 @@ export const findByPublicId = (publicId: string, transaction: Transaction) => Bo
     where: { public_id: publicId }, transaction,
 });
 
+const userName = ['first_name', 'last_name'];
+
+// Reserva con su espacio, quién la modificó por última vez y su pago con el cliente y quién lo registró.
+export const findDetails = (publicId: string) => Booking.findOne({
+    where: { public_id: publicId },
+    include: [
+        { association: 'space', attributes: ['name'] },
+        { association: 'updater', attributes: userName },
+        {
+            association: 'payment', attributes: ['receipt_number', 'moneda'],
+            include: [{ association: 'user', attributes: [...userName, 'phone', 'email'] }, { association: 'creator', attributes: userName }],
+        },
+    ],
+});
+
 export const update = (booking: Booking, data: Partial<InferAttributes<Booking>>, transaction: Transaction) => booking.update(data, { transaction });
 
 export const confirmPendingByIds = (bookingIds: number[], userId: number | null, transaction: Transaction) => Booking.update(
@@ -42,7 +57,7 @@ export const confirmPendingByIds = (bookingIds: number[], userId: number | null,
 
 // Reservas pendientes o confirmadas que le quedan a un pago.
 // Primera reserva del pago: da el espacio para validar el alcance y la forma del detalle.
-export const findFirstByPaymentId = (paymentId: number, transaction: Transaction) => Booking.findOne({
+export const findFirstByPaymentId = (paymentId: number, transaction?: Transaction) => Booking.findOne({
     where: { payment_id: paymentId }, order: [['booking_id', 'ASC']], transaction,
 });
 
@@ -88,7 +103,7 @@ const paymentInclude = {
         { association: 'user', attributes: ['public_id', 'first_name', 'last_name', 'email', 'phone'] },
         {
             association: 'movements',
-            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'amount', 'status', 'status_reason', 'payment_gateway', 'payment_proof_url', 'payment_proof_number', 'payment_date', 'created_at'],
+            attributes: ['movement_id', 'public_id', 'payment_id', 'payment_type_id', 'channel', 'direction', 'amount', 'status', 'status_reason', 'payment_gateway', 'payment_proof_url', 'payment_proof_number', 'payment_date', 'created_at'],
             separate: true,
             order: [['movement_id', 'ASC']] as [string, string][],
             include: [{ association: 'payment_type', attributes: ['payment_type_id', 'name'] }],

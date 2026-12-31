@@ -9,6 +9,7 @@ import { DataTypes, Model, InferAttributes, InferCreationAttributes, CreationOpt
 import sequelize from '../../../../config/db';
 import { idPublicId } from '../../../../shared/utils/ids';
 import type { Space, Rating } from '../../../companys/database/models';
+import type { User } from '../../../users/database/models';
 import type { PaymentBooking } from './PaymentBooking';
 import type { BookingStatus } from '../../interfaces/booking.interface';
 
@@ -29,6 +30,7 @@ export class Booking extends Model<InferAttributes<Booking>, InferCreationAttrib
     declare readonly updated_at: CreationOptional<Date>;
     declare payment?: NonAttribute<PaymentBooking>;
     declare space?: NonAttribute<Space>;
+    declare updater?: NonAttribute<User>;
 }
 
 Booking.init({
@@ -121,8 +123,10 @@ export function associateBooking(models: {
     Space: typeof Space;
     PaymentBooking: typeof PaymentBooking;
     Rating: typeof Rating;
+    User: typeof User;
 }): void {
     Booking.belongsTo(models.Space, { foreignKey: 'space_id', as: 'space' });
     Booking.belongsTo(models.PaymentBooking, { foreignKey: 'payment_id', as: 'payment' });
     Booking.hasOne(models.Rating, { foreignKey: 'booking_id', as: 'rating' });
+    Booking.belongsTo(models.User, { foreignKey: 'user_update', as: 'updater' });
 }

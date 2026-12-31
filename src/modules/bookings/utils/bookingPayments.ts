@@ -1,6 +1,6 @@
 /**
  * Reglas de dinero de un pago — funciones puras, sin BD, en céntimos enteros.
- * Saldo pendiente = total_amount - suma(movimientos PAID).
+ * Saldo pendiente = total_amount - (cobros PAID - devoluciones).
  */
 import { BadRequestError, ConflictError } from '../../../shared/errors/CustomErrors';
 import { CLOSED_BOOKING_STATUSES, OCCUPYING_BOOKING_STATUSES } from '../interfaces/booking.interface';
@@ -57,6 +57,7 @@ export const planInitialCollection = (
 interface PaymentLike {
     amount: string | number;
     status: string;
+    direction?: string;
 }
 
 export interface PaymentSummary {
@@ -65,9 +66,10 @@ export interface PaymentSummary {
 }
 
 // Suma en céntimos de los movimientos con ese estado.
+// Suma los movimientos del estado dado; las devoluciones (OUT) restan.
 export const sumCents = (movements: PaymentLike[], status: string): number => movements
     .filter((movement) => movement.status === status)
-    .reduce((sum, movement) => sum + toCents(movement.amount), 0);
+    .reduce((sum, movement) => sum + (movement.direction === 'OUT' ? -1 : 1) * toCents(movement.amount), 0);
 
 // Estado de cobro de un pago según lo cobrado frente a su total.
 export const collectedState = (totalCents: number, paidCents: number): BookingPaymentState =>
@@ -115,8 +117,8 @@ export const assertRejectable = (
 };
 
 /**
- * Total y estado del pago al cambiar el precio de una de sus reservas. Lo cobrado y los comprobantes
- * por revisar deben seguir cubiertos por el nuevo total.
+ * Total y estado del pago al cambiar el precio de una de sus reservas. Si sube, la diferencia queda pendiente;
+ * si baja por debajo de lo cobrado, el sobrante se devuelve aparte. Con pagos por confirmar no baja de lo recibido.
  */
 export const planPriceChange = (
     paymentTotal: string | number,
@@ -127,9 +129,9 @@ export const planPriceChange = (
 ): { totalAmount: string; status: BookingPaymentState } => {
     const totalCents = toCents(paymentTotal) - toCents(oldPrice) + toCents(newPrice);
     const paidCents = sumCents(movements, 'PAID');
-    const committedCents = paidCents + sumCents(movements, 'AWAITING_APPROVAL');
-    if (totalCents < committedCents) {
-        throw new ConflictError(`Ya se recibió ${currency} ${fromCents(committedCents)}: el nuevo precio dejaría el pago por debajo de lo cobrado. Reembolsa primero.`);
+    const awaitingCents = sumCents(movements, 'AWAITING_APPROVAL');
+    if (awaitingCents > 0 && totalCents < paidCents + awaitingCents) {
+        throw new ConflictError(`Hay ${currency} ${fromCents(awaitingCents)} en pagos por confirmar: revísalos antes de bajar el precio por debajo de lo recibido.`);
     }
     return { totalAmount: fromCents(totalCents), status: collectedState(totalCents, paidCents) };
 };

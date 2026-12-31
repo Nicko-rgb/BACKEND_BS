@@ -85,6 +85,13 @@ export const registerBookingPaymentSchema = Joi.object({
     channel: channelSchema.required(),
 });
 
+/** Devolución del sobrante cobrado: el monto lo calcula el backend. */
+export const returnSurplusSchema = Joi.object({
+    payment_type_id: paymentTypeIdSchema.required(),
+    channel: channelSchema.required(),
+    reason: Joi.string().trim().max(500).allow('', null),
+});
+
 /** Cambio de estado por un administrador; el motivo solo aplica al rechazo. */
 export const updateBookingStatusSchema = Joi.object({
     status: Joi.string().valid(...ADMIN_BOOKING_STATUSES).required().messages({
@@ -105,9 +112,9 @@ export const updateMovementStatusSchema = Joi.object({
         'any.required': 'El estado es requerido',
     }),
     reason: Joi.when('status', {
-        is: 'FAILED',
+        is: Joi.valid('FAILED', 'REFUNDED'),
         then: Joi.string().trim().max(500).allow('', null),
-        otherwise: Joi.forbidden().messages({ 'any.unknown': 'El motivo solo se envía al rechazar el comprobante' }),
+        otherwise: Joi.forbidden().messages({ 'any.unknown': 'El motivo solo se envía al rechazar o reembolsar' }),
     }),
 });
 

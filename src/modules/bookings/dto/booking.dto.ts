@@ -1,3 +1,4 @@
+import type { User } from '../../users/database/models';
 import type { Booking, BookingHold, PaymentBooking, PaymentMovement } from '../database/models';
 import { fromCents, summarizePayments, toCents } from '../utils/bookingPayments';
 import { toBookingSlot, toHoldSlot } from '../utils/bookingSocket';
@@ -8,6 +9,7 @@ const toMovementDto = (movement: PaymentMovement) => ({
     paymentTypeId: movement.payment_type_id,
     paymentTypeName: movement.payment_type?.name ?? null,
     channel: movement.channel,
+    direction: movement.direction,
     amount: movement.amount,
     status: movement.status,
     statusReason: movement.status_reason,
@@ -16,6 +18,45 @@ const toMovementDto = (movement: PaymentMovement) => ({
     proofNumber: movement.payment_proof_number,
     paymentDate: movement.payment_date,
     createdAt: movement.created_at,
+});
+
+const toUserName = (user?: User | null) => (user ? [user.first_name, user.last_name].filter(Boolean).join(' ') || null : null);
+
+/** Movimiento completo para el panel: quién lo registró, recibió y modificó, motivo, comprobante y datos de Mercado Pago. */
+export const toMovementDetailsDto = (movement: PaymentMovement) => {
+    const gateway = movement.gateway_response as { status_detail?: string; payment_method_id?: string } | null;
+    return {
+        ...toMovementDto(movement),
+        receiptNumber: movement.payment?.receipt_number ?? null,
+        currency: movement.payment?.moneda ?? null,
+        origin: movement.origin,
+        receivedBy: toUserName(movement.receiver),
+        createdBy: toUserName(movement.creator),
+        updatedBy: toUserName(movement.updater),
+        updatedAt: movement.updated_at,
+        gatewayPaymentId: movement.payment_reference,
+        gatewayMethod: gateway?.payment_method_id ?? null,
+        gatewayStatusDetail: gateway?.status_detail ?? null,
+        fee: movement.comision_aplicada,
+    };
+};
+
+/** Foto actual de una reserva para el panel: horario, estado, notas, motivo y quién la registró y modificó. */
+export const toBookingDetailsDto = (booking: Booking) => ({
+    ...toPaymentBookingDto(booking),
+    durationMinutes: toMinutes(booking.end_time) - toMinutes(booking.start_time),
+    spaceName: booking.space?.name ?? null,
+    receiptNumber: booking.payment?.receipt_number ?? null,
+    currency: booking.payment?.moneda ?? null,
+    clientName: toUserName(booking.payment?.user),
+    clientPhone: booking.payment?.user?.phone ?? null,
+    clientEmail: booking.payment?.user?.email ?? null,
+    notes: booking.notes,
+    cancellationReason: booking.cancellation_reason,
+    createdBy: toUserName(booking.payment?.creator),
+    createdAt: booking.created_at,
+    updatedBy: toUserName(booking.updater),
+    updatedAt: booking.updated_at,
 });
 
 // Reserva incluida en un pago.
